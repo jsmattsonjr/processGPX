@@ -17,8 +17,7 @@ RUN cpanm --notest \
     XML::Descent \
     Date::Parse \
     HTTP::Tiny \
-    JSON \
-    File::Slurp
+    JSON
 
 WORKDIR /app
 

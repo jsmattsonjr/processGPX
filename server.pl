@@ -2,6 +2,7 @@
 use Mojolicious::Lite -signatures;
 use File::Temp qw(tempfile);
 use File::Basename;
+use Mojo::Util qw(decode);
 
 # Production mode: skip debug templates on 404s
 app->mode('production');
@@ -25,11 +26,11 @@ get '/' => sub ($c) {
     $c->reply->static('index.html');
 };
 
-# Process GPX endpoint
+# Process route endpoint (GPX or Biketerra JSON)
 post '/process' => sub ($c) {
-    my $upload = $c->req->upload('gpx');
+    my $upload = $c->req->upload('file') // $c->req->upload('gpx');
     unless ($upload) {
-        return $c->render(text => 'No GPX file uploaded', status => 400);
+        return $c->render(text => 'No route file uploaded', status => 400);
     }
 
     my $size = $upload->size;
@@ -37,13 +38,34 @@ post '/process' => sub ($c) {
         return $c->render(text => 'File exceeds 5 MB limit', status => 413);
     }
 
+    my $filename = $upload->filename // '';
+    my ($format, $suffix);
+    if ($filename =~ /\.json$/i) {
+        $format = 'btjson';
+        $suffix = '.json';
+    } elsif ($filename eq '' || $filename =~ /\.gpx$/i) {
+        $format = 'gpx';
+        $suffix = '.gpx';
+    } else {
+        return $c->render(text => 'Only .gpx and .json files are supported', status => 400);
+    }
+
+    my $bytes = $upload->slurp;
+    if ($format eq 'btjson') {
+        my $parsed = eval { Mojo::JSON::decode_json($bytes) };
+        unless (ref $parsed eq 'HASH' && ref $parsed->{points} eq 'ARRAY' && @{$parsed->{points}} > 0) {
+            return $c->render(text => 'Not a valid Biketerra JSON route file (missing points array)', status => 422);
+        }
+    }
+
     # Write upload to temp file
-    my ($in_fh, $in_file) = tempfile(SUFFIX => '.gpx', UNLINK => 1);
-    print $in_fh $upload->slurp;
+    my ($in_fh, $in_file) = tempfile(SUFFIX => $suffix, UNLINK => 1);
+    binmode $in_fh;
+    print $in_fh $bytes;
     close $in_fh;
 
     # Create temp file for output
-    my ($out_fh, $out_file) = tempfile(SUFFIX => '.gpx', UNLINK => 1);
+    my ($out_fh, $out_file) = tempfile(SUFFIX => $suffix, UNLINK => 1);
     close $out_fh;
 
     # Parse client-supplied options (JSON array of strings)
@@ -51,16 +73,22 @@ post '/process' => sub ($c) {
     if (my $opts_json = $c->req->param('options')) {
         my $opts = eval { Mojo::JSON::decode_json($opts_json) };
         if (ref $opts eq 'ARRAY') {
-            # Whitelist: only allow options starting with - and values
-            # Filter out dangerous options like -out, -o, -noSave
-            my %blocked = map { $_ => 1 } qw(-out -o --out --o -noSave -nosave -csv -quiet -v -version --version -help --help);
+            my %blocked_value = map { $_ => 1 } qw(out o gpxzapikey);
+            my %blocked_flag  = map { $_ => 1 } qw(
+                nosave csv nocsv btjson nobtjson biketerrajson nobiketerrajson
+                gpx nogpx quiet noquiet v version h help gpxz nogpxz
+            );
             my $skip_next = 0;
             for my $arg (@$opts) {
                 if ($skip_next) { $skip_next = 0; next; }
-                if ($blocked{$arg}) {
-                    # Skip this option and its value if it takes one
-                    $skip_next = 1 if $arg =~ /^-(?:out|o)$/i;
-                    next;
+                if ($arg =~ /^-/) {
+                    my $norm = lc($arg);
+                    $norm =~ s/^--?//;
+                    if ($blocked_value{$norm}) {
+                        $skip_next = 1;
+                        next;
+                    }
+                    next if $blocked_flag{$norm};
                 }
                 push @user_opts, $arg;
             }
@@ -72,12 +100,13 @@ post '/process' => sub ($c) {
         @user_opts = ('--auto');  # -auto implies -simplify since v0.75
     }
 
-    # Run processGPX using list form, capturing stdout+stderr
+    # Run processGPX using list form with explicit format prefixes, capturing stdout+stderr
+    my $prefix = ($format eq 'btjson') ? 'BTJSON:' : 'GPX:';
     my @cmd = (
         'perl', $process_gpx,
         @user_opts,
-        '-out', $out_file,
-        $in_file
+        '-out', "$prefix$out_file",
+        "$prefix$in_file"
     );
 
     # Capture stderr into a temp file so we can read it after the process exits
@@ -86,7 +115,7 @@ post '/process' => sub ($c) {
 
     my $pid = open(my $pipe, '-|');
     if (!defined $pid) {
-        unlink $err_file;
+        unlink $err_file, $in_file, $out_file;
         return $c->render(text => 'Failed to run processGPX', status => 422);
     }
     if ($pid == 0) {
@@ -94,6 +123,7 @@ post '/process' => sub ($c) {
         exec(@cmd);
         die "exec failed: $!";
     }
+    binmode $pipe;
     my $stdout = do { local $/; <$pipe> };
     close $pipe;
     my $exit_code = $? >> 8;
@@ -101,13 +131,16 @@ post '/process' => sub ($c) {
     # Read captured stderr
     my $stderr = '';
     if (open(my $efh, '<', $err_file)) {
+        binmode $efh;
         $stderr = do { local $/; <$efh> };
         close $efh;
     }
     unlink $err_file;
-    my $output = $stderr . $stdout;
+    my $output = $stderr . ($stdout // '');
+    $output = decode('UTF-8', $output) // $output;
 
     if ($exit_code != 0) {
+        unlink $in_file, $out_file;
         my @lines;
         for my $line (split /\n/, $output) {
             last if $line =~ /^Uncaught exception/;
@@ -118,21 +151,26 @@ post '/process' => sub ($c) {
         return $c->render(text => $msg, status => 422);
     }
 
-    # Read and return the processed GPX
+    # Read and return the processed route
     my $result;
     if (open(my $fh, '<', $out_file)) {
+        binmode $fh;
         $result = do { local $/; <$fh> };
         close $fh;
     }
-    unless ($result && length($result) > 0) {
+    unlink $in_file, $out_file;
+
+    unless (defined $result && length($result) > 0) {
         my $msg = $output || 'processGPX produced no output';
         return $c->render(text => $msg, status => 422);
     }
+    $result = decode('UTF-8', $result) // $result;
 
-    # Clean up temp files
-    unlink $in_file, $out_file;
-
-    $c->render(json => { gpx => $result, log => $output });
+    if ($format eq 'gpx') {
+        $c->render(json => { format => 'gpx', data => $result, gpx => $result, log => $output });
+    } else {
+        $c->render(json => { format => 'btjson', data => $result, log => $output });
+    }
 };
 
 # Version endpoint (cached at startup)

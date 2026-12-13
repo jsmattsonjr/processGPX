@@ -1,10 +1,13 @@
 .git
+.gitignore
 *.pdf
 *.png
 *.text
 *.html
 !web/*.html
 !processGPX.html
+btjson_to_cols
+gpx_to_cols
 makeRandomRoute
 README.md
 processGPX.pdf

@@ -8,7 +8,11 @@ They remain available via the command-line tool.
 These options control CLI behavior that has no meaning in the web
 context (file selection, output control, terminal output).
 
-- `csv` — output CSV instead of GPX; web UI always returns GPX
+- `BTJSON` / `BiketerraJSON` — force Biketerra JSON format; web UI
+  detects `.gpx` vs `.json` automatically from the uploaded file
+- `csv` — output CSV instead of GPX/JSON; web UI preserves the uploaded format
+- `gpx` — force GPX format; web UI detects `.gpx` vs `.json` automatically from
+  the uploaded file
 - `help` / `h` — print help and exit
 - `join` — append points from another GPX file; web UI accepts one file
 - `noSave` — suppress output file; web UI always needs output
@@ -30,42 +34,34 @@ would spend the operator's quota, so the whole family is excluded.
 - `gpxzEnd` / `gpxzStop` — where to end GPXZ elevation lookup
 - `selectiveGPXZ` — range(s) of GPXZ substitution
 
-## Undocumented/internal options
-
-These options exist in the Perl script but are not documented in the
-help text, suggesting they are internal or experimental.
-
-- `addDistance` — adds a distance extension field (commented as undocumented in script)
-- `lAutoSmooth` — lateral auto-smoothing (commented as undocumented in script;
-  `autoSmoothL` is an alias)
-
 ## Aliases
 
 The Perl script accepts many aliases for options. Only the canonical
 name is shown in the web UI. Aliases omitted include: `align`,
 `alignAltitude`, `alignDistance`, `alignTransition`, `alignZ`,
-`arcFit`, `arcInterpolationMaxAngle`, `autoLap`, `autoSmoothL`,
+`arcFit`, `arcInterpolationMaxAngle`, `autoLap`,
 `circleStop`, `circuitFromPoint`, `circuitsFromPoint`,
 `circuitsFromPosition`, `circuitsToPoint`, `circuitsToPosition`,
 `circuitToPoint`, `closed`, `closedLap`, `closedLoop`, `closeLap`,
 `crop`, `cropCorners`, `cropEnd`, `cropStart`, `cropStop`,
-`distanceSplits`, `EGT2BikeTerra`, `finishCircuitStart`,
+`distanceSplits`, `ele`, `finishCircuitStart`,
 `fitArcsAngle`, `gAutoSmooth`, `gSigma`, `gSmooth`, `interpolate`,
 `laneShiftEnd`, `laneShiftSF`, `laneShiftStart`, `laneShiftTransition`,
 `lap`, `lat`, `lon`, `loopL`, `loopR`, `maxCornerCropAngle`,
 `minCornerCropAngle`, `newEle`, `outAndBackLoop`, `pruneDistance`,
-`pruneGradient`, `pruneSine`, `RGTtoBikeTerra`, `RGTtoBT`,
-`segments`, `selectiveGSmooth`, `selectiveZSmooth`, `shiftX`, `shiftY`,
-`shiftZ`, `shiftZEnd`, `shiftZStart`, `shiftZTransition`, `sigma`,
-`sigmag`, `sigmaz`, `simplify`, `simplifyAltitude`, `simplifyDistance`,
-`smoothing`, `snapZ`, `splineAngle`, `splineMaxAngle`,
-`startCircuitEnd`, `straightStop`, `title`, `zAutoSmooth`,
-`zScaleReference`, `zSigma`, `zSmooth`.
+`pruneGradient`, `pruneSine`, `RGT2Biketerra`, `RGTtoBiketerra`,
+`RGTtoBT`, `segments`, `selectiveGSmooth`, `selectiveZSmooth`,
+`shiftX`, `shiftY`, `shiftZ`, `shiftZEnd`, `shiftZStart`,
+`shiftZTransition`, `sigma`, `sigmaG`, `sigmaZ`, `simplify`,
+`simplifyAltitude`, `simplifyDistance`, `simplifyMinD`, `smoothing`,
+`snapZ`, `splineAngle`, `splineMaxAngle`, `startCircuitEnd`,
+`straightStop`, `title`, `zAutoSmooth`, `zScaleReference`, `zSigma`,
+`zSmooth`.
 
 ## Secondary output files
 
 These options generate additional output files on the server filesystem,
-which is not useful in the web UI (it returns a single processed GPX).
+which is not useful in the web UI (it returns a single processed route file).
 
 - `saveCrossingsCSV` — writes a `_crossings.csv` file with crossing coordinates
 - `saveSimplifiedCourse` — writes a `_simplifiedCourse.csv` for debugging
@@ -73,7 +69,7 @@ which is not useful in the web UI (it returns a single processed GPX).
 ## Splits (multiple output files)
 
 These options split the route into multiple output files. The web UI
-returns a single processed GPX file.
+returns a single processed route file.
 
 - `autoSplits` — automatically divide route into N equal parts
 - `splitAt` — split route at specified distances
@@ -92,7 +88,8 @@ option is also described as "RGT-specific... it thus serves no purpose."
 - `autoSegmentPower` — gradient power for rating climbs
 - `autoSegmentStartMargin` — buffer from start banner
 - `autoSegmentStretch` — distance increase to reach true peaks
-- `autoSegments` — enable auto-segmentation with threshold
+- `autoSegmentThreshold` — vertical-meter climb threshold for auto-segments
+- `autoSegments` — enable auto-segmentation (boolean flag in v0.78)
 - `segment` — define named segments manually
 - `stripSegments` — remove existing segment definitions
 

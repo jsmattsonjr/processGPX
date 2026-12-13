@@ -15,10 +15,10 @@
         <div class="upload-content">
             <h1>processGPX</h1>
             <div id="dropZone" class="file-upload-area">
-                <input type="file" id="gpxFile" accept=".gpx" style="display: none;" />
+                <input type="file" id="gpxFile" accept=".gpx,.json" style="display: none;" />
                 <label for="gpxFile" class="file-upload-button">
-                    <span id="dropLabel">Drag &amp; drop a GPX file here, or click to browse</span>
-                    <span class="file-types">Only .gpx accepted (max 5 MB)</span>
+                    <span id="dropLabel">Drag &amp; drop a GPX or Biketerra JSON file here, or click to browse</span>
+                    <span class="file-types">.gpx and Biketerra .json accepted (max 5 MB)</span>
                 </label>
             </div>
         </div>
@@ -78,6 +78,11 @@
                                     <td id="origElev">-</td>
                                     <td id="procElev">-</td>
                                 </tr>
+                                <tr id="annotationsRow" class="hidden">
+                                    <td>Annotations</td>
+                                    <td id="origAnnotations">-</td>
+                                    <td id="procAnnotations">-</td>
+                                </tr>
                             </tbody>
                         </table>
                     </div>
@@ -122,7 +127,8 @@
         let startMarkers = [];
         let endMarkers = [];
         let currentFileName = '';
-        let processedGpxBlob = null;
+        let currentFormat = 'gpx';
+        let processedBlob = null;
         let originalVisible = true;
         let processedVisible = true;
         let optionsVisible = false;
@@ -134,9 +140,9 @@
                 { name: 'auto', type: 'boolean' },
                 { name: 'autoLoop', type: 'boolean' },
                 { name: 'reverse', type: 'boolean' },
-                { name: 'RGT2BT', type: 'boolean' },
+                { name: 'RGT2BT', type: 'boolean', negatable: false },
                 { name: 'startTime', type: 'value', hint: 'time string' },
-                { name: 'track', type: 'value', hint: 'number' },
+                { name: 'track', type: 'value', hint: '1, 2, -1...' },
             ]},
             { label: 'Simplification', options: [
                 { name: 'prune', type: 'boolean' },
@@ -295,10 +301,15 @@
                 { name: 'keywords', type: 'value', hint: 'word,word,...' },
                 { name: 'name', type: 'value', hint: 'string' },
             ]},
+            { label: 'Biketerra JSON', options: [
+                { name: 'defaultSurface', type: 'value', hint: 'asphalt, rough, ...' },
+                { name: 'storeAnnotations', type: 'boolean' },
+            ]},
             { label: 'Extension Fields & Waypoints', options: [
                 { name: 'addCornerWaypoints', type: 'boolean' },
                 { name: 'addCurvature', type: 'boolean' },
                 { name: 'addDirection', type: 'boolean' },
+                { name: 'addDistance', type: 'boolean' },
                 { name: 'addGradient', type: 'boolean' },
                 { name: 'addGradientSigns', type: 'boolean' },
                 { name: 'addGradientWaypoints', type: 'boolean' },
@@ -358,20 +369,56 @@
             }).bindTooltip(label, { permanent: false, direction: 'top' });
         }
 
-        function getTrackCoords(gpxText) {
-            const parser = new DOMParser();
-            const doc = parser.parseFromString(gpxText, 'text/xml');
-            const geojson = toGeoJSON.gpx(doc);
-            // Find first LineString or MultiLineString
-            for (const f of geojson.features) {
-                if (f.geometry.type === 'LineString') {
-                    return f.geometry.coordinates;
+        function parseRoute(text, format) {
+            const fallbackName = currentFileName ? currentFileName.replace(/\.(gpx|json)$/i, '') : 'Route';
+            if (format === 'btjson') {
+                const obj = JSON.parse(text);
+                if (!obj || !Array.isArray(obj.points) || obj.points.length === 0 ||
+                    !Array.isArray(obj.points[0]) || obj.points[0].length < 2) {
+                    throw new Error('Not a valid Biketerra JSON route file (missing points array).');
                 }
-                if (f.geometry.type === 'MultiLineString') {
-                    return f.geometry.coordinates.flat();
+                const coords = obj.points.map(p =>
+                    (p.length >= 3 && p[2] !== null && p[2] !== undefined)
+                        ? [p[1], p[0], p[2]]
+                        : [p[1], p[0]]
+                );
+                const geojson = {
+                    type: 'FeatureCollection',
+                    features: [{
+                        type: 'Feature',
+                        properties: {},
+                        geometry: { type: 'LineString', coordinates: coords }
+                    }]
+                };
+                return {
+                    name: obj.title || fallbackName,
+                    geojson,
+                    coords,
+                    annotations: Array.isArray(obj.annotations) ? obj.annotations : []
+                };
+            }
+
+            const parser = new DOMParser();
+            const doc = parser.parseFromString(text, 'text/xml');
+            const nameEl = doc.querySelector('trk > name') || doc.querySelector('metadata > name');
+            const geojson = toGeoJSON.gpx(doc);
+            let coords = [];
+            for (const f of geojson.features) {
+                if (f.geometry && f.geometry.type === 'LineString') {
+                    coords = f.geometry.coordinates;
+                    break;
+                }
+                if (f.geometry && f.geometry.type === 'MultiLineString') {
+                    coords = f.geometry.coordinates.flat();
+                    break;
                 }
             }
-            return [];
+            return {
+                name: (nameEl && nameEl.textContent) || fallbackName,
+                geojson,
+                coords,
+                annotations: []
+            };
         }
 
         function computeStats(coords) {
@@ -404,24 +451,20 @@
             return Math.round(meters) + ' m';
         }
 
-        function displayGpxOnMap(gpxText, color, isProcessed) {
-            const parser = new DOMParser();
-            const gpxDoc = parser.parseFromString(gpxText, 'text/xml');
-            const geojson = toGeoJSON.gpx(gpxDoc);
-
-            const layer = L.geoJSON(geojson, {
+        function displayRouteOnMap(geojson, color, isProcessed) {
+            return L.geoJSON(geojson, {
                 style: { color: color, weight: isProcessed ? 4 : 3, opacity: isProcessed ? 0.9 : 0.6 }
             }).addTo(map);
-
-            return layer;
         }
 
-        // Add start/end markers for a track (call after map has a view)
-        function addEndpointMarkers(gpxText, isProcessed) {
-            const coords = getTrackCoords(gpxText);
+        // Set start/end markers for a track (call after map has a view)
+        function setEndpointMarkers(coords, isProcessed) {
+            const idx = isProcessed ? 1 : 0;
+            if (startMarkers[idx]) { map.removeLayer(startMarkers[idx]); }
+            if (endMarkers[idx]) { map.removeLayer(endMarkers[idx]); }
             if (coords.length < 2) {
-                startMarkers.push(null);
-                endMarkers.push(null);
+                startMarkers[idx] = null;
+                endMarkers[idx] = null;
                 return;
             }
             const startLL = [coords[0][1], coords[0][0]];
@@ -431,14 +474,11 @@
             // Check if loop (start and end within 10m)
             const dist = map.distance(startLL, endLL);
             if (dist <= 10) {
-                const startM = createEndpointMarker(startLL, '#2ecc71', tag + ' start/finish').addTo(map);
-                startMarkers.push(startM);
-                endMarkers.push(null);
+                startMarkers[idx] = createEndpointMarker(startLL, '#2ecc71', tag + ' start/finish').addTo(map);
+                endMarkers[idx] = null;
             } else {
-                const startM = createEndpointMarker(startLL, '#2ecc71', tag + ' start').addTo(map);
-                const endM = createEndpointMarker(endLL, '#e74c3c', tag + ' end').addTo(map);
-                startMarkers.push(startM);
-                endMarkers.push(endM);
+                startMarkers[idx] = createEndpointMarker(startLL, '#2ecc71', tag + ' start').addTo(map);
+                endMarkers[idx] = createEndpointMarker(endLL, '#e74c3c', tag + ' end').addTo(map);
             }
         }
 
@@ -524,7 +564,7 @@
                     label.className = 'option-label';
                     label.textContent = opt.name;
 
-                    if (opt.type === 'boolean') {
+                    if (opt.type === 'boolean' && opt.negatable !== false) {
                         // Three-state: unset → on (checked) → off (negated, indeterminate dash) → unset
                         if (DEFAULT_OPTIONS.has(opt.name)) {
                             checkbox.checked = true;
@@ -653,8 +693,9 @@
         // --- File handling ---
         function handleFile(file) {
             if (!file) return;
-            if (!file.name.toLowerCase().endsWith('.gpx')) {
-                showError('Please select a .gpx file.');
+            const lower = file.name.toLowerCase();
+            if (!lower.endsWith('.gpx') && !lower.endsWith('.json')) {
+                showError('Please select a .gpx or Biketerra .json file.');
                 return;
             }
             if (file.size > MAX_FILE_SIZE) {
@@ -663,61 +704,74 @@
             }
 
             currentFileName = file.name;
+            currentFormat = lower.endsWith('.json') ? 'btjson' : 'gpx';
 
             // Update drop zone label to show selected filename
             document.getElementById('dropLabel').textContent = file.name;
 
             const reader = new FileReader();
             reader.onload = function(e) {
-                const gpxText = e.target.result;
-                showResults(gpxText);
+                try {
+                    const route = parseRoute(e.target.result, currentFormat);
+                    showResults(route);
+                } catch (err) {
+                    document.getElementById('dropLabel').textContent =
+                        'Drag & drop a GPX or Biketerra JSON file here, or click to browse';
+                    currentFileName = '';
+                    showError(err.message || 'Failed to parse route file.');
+                }
             };
             reader.onerror = function() { showError('Failed to read file.'); };
             reader.readAsText(file);
         }
 
-        function showResults(gpxText) {
+        function showResults(route) {
             hide('uploadScreen');
             show('resultsScreen');
 
-            // Extract track name from GPX
-            const parser = new DOMParser();
-            const doc = parser.parseFromString(gpxText, 'text/xml');
-            const nameEl = doc.querySelector('trk > name') || doc.querySelector('metadata > name');
-            document.getElementById('trackName').textContent =
-                (nameEl ? nameEl.textContent : currentFileName.replace(/\.gpx$/i, ''));
+            document.getElementById('trackName').textContent = route.name;
 
             initMap();
-            startMarkers = [];
-            endMarkers = [];
-            originalLayer = displayGpxOnMap(gpxText, '#3498db', false);
+            startMarkers = [null, null];
+            endMarkers = [null, null];
+            originalLayer = displayRouteOnMap(route.geojson, '#3498db', false);
             originalVisible = true;
             document.getElementById('eyeOriginal').style.opacity = 1;
-            map.fitBounds(originalLayer.getBounds(), { padding: [30, 30] });
-            addEndpointMarkers(gpxText, false);
+            const bounds = originalLayer.getBounds();
+            if (bounds.isValid()) {
+                map.fitBounds(bounds, { padding: [30, 30] });
+            }
+            setEndpointMarkers(route.coords, false);
 
             // Compute and show original stats
-            const origCoords = getTrackCoords(gpxText);
-            const origStats = computeStats(origCoords);
+            const origStats = computeStats(route.coords);
             document.getElementById('origPoints').textContent = origStats.points;
             document.getElementById('origDist').textContent = formatDist(origStats.distance);
             document.getElementById('origElev').textContent = formatElev(origStats.elevGain);
             document.getElementById('procPoints').textContent = '-';
             document.getElementById('procDist').textContent = '-';
             document.getElementById('procElev').textContent = '-';
+            if (currentFormat === 'btjson') {
+                show('annotationsRow');
+                document.getElementById('origAnnotations').textContent = route.annotations.length;
+                document.getElementById('procAnnotations').textContent = '-';
+            } else {
+                hide('annotationsRow');
+            }
             show('statsPanel');
 
             // Reset processed state
-            processedGpxBlob = null;
+            processedBlob = null;
             processedLayer = null;
             processedVisible = true;
             document.getElementById('eyeProcessed').style.opacity = 0.3;
             const dlBtn = document.getElementById('downloadBtn');
+            dlBtn.textContent = currentFormat === 'btjson' ? 'Download processed JSON' : 'Download processed GPX';
             dlBtn.disabled = true;
             dlBtn.classList.add('disabled');
         }
 
-        // --- Process GPX via server ---
+        // --- Process route via server ---
         async function processGPX() {
             const fileInput = document.getElementById('gpxFile');
             const file = fileInput.files[0];
@@ -746,22 +800,29 @@
                 }
 
                 const result = await resp.json();
-                const processedGpxText = result.gpx;
-                processedGpxBlob = new Blob([processedGpxText], { type: 'application/gpx+xml' });
+                const processedText = result.data ?? result.gpx;
+                const outFormat = result.format || currentFormat;
+                processedBlob = new Blob([processedText], {
+                    type: outFormat === 'btjson' ? 'application/json' : 'application/gpx+xml'
+                });
+
+                const procRoute = parseRoute(processedText, outFormat);
 
                 // Display processed route
                 if (processedLayer) { map.removeLayer(processedLayer); }
-                processedLayer = displayGpxOnMap(processedGpxText, '#e74c3c', true);
-                addEndpointMarkers(processedGpxText, true);
+                processedLayer = displayRouteOnMap(procRoute.geojson, '#e74c3c', true);
+                setEndpointMarkers(procRoute.coords, true);
                 processedVisible = true;
                 document.getElementById('eyeProcessed').style.opacity = 1;
 
                 // Compute and show processed stats
-                const procCoords = getTrackCoords(processedGpxText);
-                const procStats = computeStats(procCoords);
+                const procStats = computeStats(procRoute.coords);
                 document.getElementById('procPoints').textContent = procStats.points;
                 document.getElementById('procDist').textContent = formatDist(procStats.distance);
                 document.getElementById('procElev').textContent = formatElev(procStats.elevGain);
+                if (outFormat === 'btjson') {
+                    document.getElementById('procAnnotations').textContent = procRoute.annotations.length;
+                }
 
                 // Enable download
                 const dlBtn = document.getElementById('downloadBtn');
@@ -775,11 +836,12 @@
         }
 
         function downloadProcessed() {
-            if (!processedGpxBlob) return;
-            const baseName = currentFileName.replace(/\.gpx$/i, '');
+            if (!processedBlob) return;
+            const ext = currentFormat === 'btjson' ? '.json' : '.gpx';
+            const baseName = currentFileName.replace(/\.(gpx|json)$/i, '');
             const a = document.createElement('a');
-            a.href = URL.createObjectURL(processedGpxBlob);
-            a.download = `${baseName}_processed.gpx`;
+            a.href = URL.createObjectURL(processedBlob);
+            a.download = `${baseName}_processed${ext}`;
             a.click();
             URL.revokeObjectURL(a.href);
         }
@@ -787,12 +849,18 @@
         function resetApp() {
             hide('resultsScreen');
             hide('statsPanel');
+            hide('annotationsRow');
             show('uploadScreen');
             document.getElementById('gpxFile').value = '';
             document.getElementById('dropLabel').textContent =
-                'Drag & drop a GPX file here, or click to browse';
+                'Drag & drop a GPX or Biketerra JSON file here, or click to browse';
             currentFileName = '';
-            processedGpxBlob = null;
+            currentFormat = 'gpx';
+            processedBlob = null;
+            const dlBtn = document.getElementById('downloadBtn');
+            dlBtn.textContent = 'Download processed GPX';
+            dlBtn.disabled = true;
+            dlBtn.classList.add('disabled');
             if (map) { map.remove(); map = null; }
             originalLayer = null;
             processedLayer = null;
