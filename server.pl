@@ -76,7 +76,7 @@ post '/process' => sub ($c) {
             my %blocked_value = map { $_ => 1 } qw(out o gpxzapikey);
             my %blocked_flag  = map { $_ => 1 } qw(
                 nosave csv nocsv btjson nobtjson biketerrajson nobiketerrajson
-                gpx nogpx quiet noquiet v version h help gpxz nogpxz
+                gpx nogpx quiet noquiet v version h noh help nohelp gpxz nogpxz
             );
             my $skip_next = 0;
             for my $arg (@$opts) {
