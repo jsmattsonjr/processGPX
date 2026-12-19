@@ -95,7 +95,7 @@ for my $f ( @files ) {
   my $gpx;
   if ( $f eq "-" ) {
     local $/ = undef;
-    $gpx = Geo::Gpx->new( xml=> <stdin> );
+    $gpx = Geo::Gpx->new( xml=> <STDIN> );
   } else {
     $gpx = Geo::Gpx->new( input => $f );
   }
@@ -104,10 +104,10 @@ for my $f ( @files ) {
   my $tracks    = $gpx->tracks();
 
   my $ds = 0;
-  if (scalar(@ds) <= $fn) {
-    $ds = 0;
-  } elsif (scalar(@ds) == 1) {
+  if (scalar(@ds) == 1) {
     $ds = $ds[0];
+  } elsif (scalar(@ds) <= $fn) {
+    $ds = 0;
   } else {
     $ds = $ds[$fn];
   }
