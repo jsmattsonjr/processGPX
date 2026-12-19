@@ -63,7 +63,7 @@
 
 <h1 id="VERSION">VERSION</h1>
 
-<p>0.78</p>
+<p>0.79</p>
 
 <h1 id="DESCRIPTION">DESCRIPTION</h1>
 
@@ -114,15 +114,15 @@ POSIX        : floor function
 Date::Parse  : for parsing time, with the -startTime option
 Pod::Usage   : for the -help option</code></pre>
 
-<p>For processing Biketerra routes or GPX files directly you need:</p>
+<p>To download files from the web, you need:</p>
 
 <pre><code>HTTP::Tiny   : used for downloading data from the web.</code></pre>
 
-<p>and for JSON files you need:</p>
+<p>For JSON files you need:</p>
 
 <pre><code>JSON         : used for parsing JSON-formatted files.</code></pre>
 
-<p>and for reading or writing CSV files you need:</p>
+<p>and for reading or writing CSV files you need (this may need to be installed):</p>
 
 <pre><code>Text::CSV    : generic CSV file reader</code></pre>
 
@@ -154,15 +154,15 @@ Pod::Usage   : for the -help option</code></pre>
 
 <p>The default output destination is a GPX file named similarly to the input file but with &quot;<code>_processed</code>&quot; appended to the main part of the name.</p>
 
-<p>You can change this with the <code>-out</code> or <code>-o</code> option. This name can be used to change the format of the output. A &quot;<code>.gpx</code>&quot; suffix is generally assumed to be a GPX file, a &quot;<code>.csv</code>&quot; suffix assumed to be a CSV file, and a &quot;<code>.BTJSON</code>&quot; suffix a Biketerra JSON file.</p>
+<p>You can change this with the <code>-out</code> or <code>-o</code> option. This name can be used to change the format of the output. A &quot;<code>.gpx</code>&quot; suffix is generally assumed to be a GPX file, a &quot;<code>.csv</code>&quot; suffix assumed to be a CSV file, and a &quot;<code>.BTJSON</code>&quot; suffix a Biketerra JSON file. &quot;<code>.json</code>&quot; is assumed to be a JSON file, which will be processed appropriately if the type can be determined.</p>
 
-<p>Since you probably don&#39;t want a &quot;<code>.BTJSON</code>&quot; suffix (<code>.json</code> is conventional for the JSON format), you can also use a prefix. So if you want to save a file to &quot;<code>route.json</code>&quot; you can use &quot;<code>-o BTJSON:route.json</code>&quot;. There are also prefixes &quot;<code>CSV:</code>&quot; for CSV files and &quot;<code>GPX:</code>&quot; for GPX files, although GPX is the default.</p>
+<p>Since you probably don&#39;t want a &quot;<code>.BTJSON</code>&quot; suffix (<code>.json</code> is conventional for the JSON format), you can also use a prefix. So if you want to save a file to &quot;<code>route.json</code>&quot; you can use &quot;<code>-o BTJSON:route.json</code>&quot;. There are also prefixes &quot;<code>CSV:</code>&quot; for CSV files and &quot;<code>GPX:</code>&quot; for GPX files, although GPX is the default. If the input is a Biketerra JSON file, then the suffix &quot;<code>.json</code>&quot; on the output is assumed to also be a Biketerra file. It is expected future versions will support <code>.json</code> files for other programs, so it would be an error to assume all such files are Biketerra.</p>
 
 <p>Standard output can be specified with &quot;-o <code>-</code>&quot;. This will be GPX format. It can be modified either with a prefix or a command-line option. So &quot;<code>-o BTJSON:-</code>&quot; or &quot;<code>-BTJSON -o -</code>&quot; each specify a Biketerra JSON format sent to standard output. Similarly, &quot;<code>-o CSV:-</code>&quot; or &quot;<code>-csv -o -</code>&quot; each specify a CSV format sent to standard output.</p>
 
 <p>If you don&#39;t want any output, perhaps for testing or because you just want to see the quality scores, you can use &quot;<code>-noSave</code>&quot;.</p>
 
-<p>If you do not specify an output destination then a default output filename will be used, which is with &quot;<code>_processed</code>&quot; appended to the filename preceding any suffix. If you specify multiple input files then this is the only option: specifying &quot;<code>-output</code>&quot; or &quot;<code>-o</code>&quot; will generate an error.</p>
+<p>If you do not specify an output destination then a default output filename will be used, which is with &quot;<code>_processed</code>&quot; appended to the filename preceding any suffix. If you specify multiple input files then this is the only option: specifying &quot;<code>-out</code>&quot; or &quot;<code>-o</code>&quot; will generate an error.</p>
 
 <h1 id="TRACKS-SEGMENTS-AND-POINTS">TRACKS, SEGMENTS, AND POINTS</h1>
 
@@ -547,7 +547,7 @@ Pod::Usage   : for the -help option</code></pre>
 <dt id="autoSmoothG-scale-factor"><b><code>-autoSmoothG</code></b> &lt;scale factor&gt;</dt>
 <dd>
 
-<p>This invokes gradient autosmoothing selectively along the course, using a similar syntax to <code>-autoSmooth</code> and <code>-autoSmoothZ</code>. For details on gradient smoothing, see the <code>-smoothG</code> option.</p>
+<p>This invokes gradient autosmoothing selectively along the course, using a similar syntax to <code>-autoSmoothZ</code>. For details on gradient smoothing, see the <code>-smoothG</code> option.</p>
 
 <p>This tends to result in a smoother gradient than <code>-autoSmoothZ</code>, but may result in more elevation deviation.</p>
 
@@ -643,7 +643,7 @@ Pod::Usage   : for the -help option</code></pre>
 
 <p>This is an option which should be used with care. For the special case where a route includes circular sections, for example laps of the San Francisco Polo Fields, you can move points to a circle which passes thru the end-points of an interval, and a point approximately mid-way between the end-points. This should be followed up with a bit of smoothing over the interval to clean up the transitions to and from the circular arc. Be careful in defining the endpoints so the direction doesn&#39;t change suddenly. For example, you don&#39;t want the circular arc to overshoot, requiring the direction to correct in the opposite direction. Consider only fitting the circular arc to a center portion of the curve.</p>
 
-<p>The circular arc is fit between points starting at <code>-circleStart</code> and ending at <code>-circleEnd</code> from the start. If the <code>-loop</code> option is used, the start may come after the end in which case it wraps around. The circular arc is generated after point interpolation but before smoothing.</p>
+<p>The circular arc is fit between points starting at <code>-circleStart</code> and ending at <code>-circleEnd</code> from the start. If the <code>-loop</code> option is used, the start may come after the end in which case it wraps around. The circular arc is generated before point interpolation and smoothing smoothing.</p>
 
 <p>If you want to generate multiple circular arcs (for example, the Polo fields have circular arcs at each end, separated by straight segments) then specify the same number of values for <code>-circleStart</code> and <code>-circleEnd</code>, for example two values each for an oval like the Polo Fields.</p>
 
@@ -743,7 +743,7 @@ Pod::Usage   : for the -help option</code></pre>
 <dt id="cornerCrop-meters"><b><code>-cornerCrop</code></b> &lt;meters&gt;</dt>
 <dd>
 
-<p>If there is a sharp corner, defined as an angle in the range between <code>-minCornerCropDegs</code> and <code>-maxCornerCropDegs</code>, then points are placed before and after the corner and the corner point itself is deleted. The cropped corner is then rounded with a circular arc. Corner cropping allows for a reduction in smoothing and avoids <code>-minAngle</code> causing corners to bow outward. This is only done if the straight segments before and after the corner have sufficient length for the interpolated points to be placed.</p>
+<p>If there is a sharp corner, defined as an angle in the range between <code>-minCornerCropDegs</code> and <code>-maxCornerCropDegs</code>, then points are placed before and after the corner and the corner point itself is deleted. The cropped corner is then rounded with a circular arc. Corner cropping allows for a reduction in smoothing and avoids <code>-minRadius</code> causing corners to bow outward. This is only done if the straight segments before and after the corner have sufficient length for the interpolated points to be placed.</p>
 
 </dd>
 <dt id="cornerCropArcFit"><b><code>-cornerCropArcFit</code></b></dt>
@@ -871,7 +871,7 @@ Pod::Usage   : for the -help option</code></pre>
 
 <p>When outputting a file in Biketerra JSON format (the <code>BTJSON:</code> or <code>BiketerraJSON:</code> prefix to the output file), this will set the default surface type. If the input is a Biketerra JSON file, then the default surface specified there is the default, and this will override that. This could cause issues if you additionally have position-dependent surface types in that JSON file.</p>
 
-<p>As of this writing, surface options are &quot;<code>asphalt</code>&quot;, &quot;<code>rough</code>&quot;, &quot;<code>cement</code>&quot;, &quot;<code>dirt</code>&quot;, and &quot;<code>singletrack</code>&quot;.</p>
+<p>As of this writing, surface options are &quot;<code>asphalt</code>&quot;, &quot;<code>rough</code>&quot;, &quot;<code>concrete</code>&quot;, &quot;<code>dirt</code>&quot;, &quot;<code>singletrack</code>&quot;, &quot;<code>cobbles</code>&quot;, and &quot;<code>gravel</code>&quot;.</p>
 
 </dd>
 <dt id="deleteRange-meters-meters"><b><code>-deleteRange</code></b> &lt;meters&gt; &lt;meters&gt; ...</dt>
@@ -917,11 +917,11 @@ Pod::Usage   : for the -help option</code></pre>
 <dt id="extendBack-meters"><b><code>-extendBack</code></b> &lt;meters&gt;</dt>
 <dd>
 
-<p>This option creates a turn-around loop at the end of a point-to-point route and then truncates it so the extension in length is the specified number of meters. So, for example, <code>-extendBack 200</code> will result in a route 200 meters longer, where the additional length is provided by a turn-around loop, then added distance as needed backtracking along the main route.</p>
+<p>For non-loop routes, this option creates a turn-around loop at the end of a point-to-point route and then truncates it so the extension in length is the specified number of meters. So, for example, <code>-extendBack 200</code> will result in a route 200 meters longer, where the additional length is provided by a turn-around loop, then added distance as needed backtracking along the main route.</p>
 
 <p>This option was added for RGT, which used the final 140 meters of a point-to-point route as a zone for riders to group after the finish. It will likely generate undesirable results with Biketerra. It is thus considered deprecated.</p>
 
-<p>This disables <code>-loop</code> or <code>-lap</code>: it&#39;s meaningless with a lap course.</p>
+<p>It does nothing with loop courses.</p>
 
 </dd>
 <dt id="finishCircuitDistance-meters"><b><code>-finishCircuitDistance</code></b> &lt;meters&gt;</dt>
@@ -1045,7 +1045,7 @@ Pod::Usage   : for the -help option</code></pre>
 <dt id="gpxz"><b><code>-gpxz</code></b></dt>
 <dd>
 
-<p>Specifies that GPXZ elevations will be applied to points. This step is done very early, before any other processing. So if you, for example, apply smoothing or use <code>-join</code> or <code>-split</code> or <code>-crop</code> then the elevation lookup will be done before any of these operations. Additionally, all point smoothing, curve fitting, etc, will happen after elevation substitution.</p>
+<p>Specifies that GPXZ elevations will be applied to points. This step is done very early, before any other processing. So if you, for example, apply smoothing or use <code>-join</code> or <code>-splitAt</code> or <code>-crop</code> then the elevation lookup will be done before any of these operations. Additionally, all point smoothing, curve fitting, etc, will happen after elevation substitution.</p>
 
 <p>GPXz requires an API key. There are two ways to provide this. One is to use the <code>GPXZ_API_KEY</code> environment variable. The other is to specify an API key with the <code>-gpxzAPIKey</code> option. Specifying the API key does not initiate GPXZ elevation, however. You still need to specify either this or one of the other options.</p>
 
@@ -1172,12 +1172,6 @@ Pod::Usage   : for the -help option</code></pre>
 <p>This is an alias for <code>-shiftEnd</code>.</p>
 
 </dd>
-<dt id="laneShiftSF-meters"><b><code>-laneShiftSF</code></b> &lt;meters&gt;</dt>
-<dd>
-
-<p>This is an alias for <code>-shiftSF</code>.</p>
-
-</dd>
 <dt id="laneShiftStart-meters"><b><code>-laneShiftStart</code></b> &lt;meters&gt;</dt>
 <dd>
 
@@ -1255,7 +1249,7 @@ Pod::Usage   : for the -help option</code></pre>
 <dt id="maxSpacingRatio-ratio"><b><code>-maxSpacingRatio</code></b> &lt;ratio&gt;</dt>
 <dd>
 
-<p>This sets a maximum ratio for spacing between points. It is inspired by Biketerra, which uses splines to interpolate between points. Splines can bow out if the spacing ratio between points is too large. So a value of 2 or 3, for example, will reduce this effect. The number should be at least 1 if you want to set a value. Setting it to 0 will do no adjustments. It is set to 8 by <code>-auto</code> so set to 0 if you want to use <code>-auto</code> but don&#39;t want this.</p>
+<p>This sets a maximum ratio for spacing between points. It is inspired by Biketerra, which uses splines to interpolate between points. Splines can bow out if the spacing ratio between points is too large. So a value of 2 or 3, for example, will reduce this effect. The number should be at least 1 if you want to set a value. Setting it to 0 will do no adjustments. It is set to 3 by <code>-auto</code> so set to 0 if you want to use <code>-auto</code> but don&#39;t want this.</p>
 
 </dd>
 <dt id="minCornerCropAngle-degrees"><b><code>-minCornerCropAngle</code></b> &lt;degrees&gt;</dt>
@@ -1271,11 +1265,11 @@ Pod::Usage   : for the -help option</code></pre>
 <dt id="minRadius-meters"><b><code>-minRadius</code></b> &lt;meters&gt;</dt>
 <dd>
 
-<p>The code will calculate an effective radius of turns, and if this is less than this value, it will shift the road to increase the radius. This is done prior to <code>-laneShift</code>, which may thus result in tighter turns. So if there is a tight switchback, for example, then applying this option will tend to shift the road outward, increasing the turn radius. There is a transition for this lane shift, so for tight S-turns, alternating left and right, or in very tight switchbacks, where the road snakes up a hill, results may be unsatisfactory. It works best with an isolated corner.</p>
+<p>The code will calculate an effective radius of turns, and if this is less than this value, it will shift the road to increase the radius. It may interact in undesirable ways with other options, like <code>-laneShift</code>. Also for tight S-turns, the radius may remain tighter than specified, since it is unable to resolve individual corners with the algorithm.</p>
 
 <p>It generally helps to add <code>-cornerCrop</code> with a number at least equal to the minimum radius to avoid corners extending outward. Also it is beneficial to combine <code>-minRadius</code> with some position smoothing (for example, with the <code>smoothing</code> option).</p>
 
-<p>If <code>-selectiveMinRadius</code> is also specified, it takes priority.</p>
+<p>If <code>-selectiveMinRadius</code> is also specified, the maximum of the two is used.</p>
 
 </dd>
 <dt id="minRadiusEnd-meters"><b><code>-minRadiusEnd</code></b> &lt;meters&gt;</dt>
@@ -1293,7 +1287,7 @@ Pod::Usage   : for the -help option</code></pre>
 <dt id="minRefine-meters"><b><code>-minRefine</code></b> &lt;meters&gt;</dt>
 <dd>
 
-<p>This sets a minimum point spacing for <code>-setMaxRefinementRatio</code>. If points are spaced extremely close, and if the max refinement ratio is close to 1, then that fine spacing could result in an excessively small spacing of points along an extended interval. This value sets a minimum of what the extracted point spacing is at the edge of an interval. The default is 4 meters, which should be sufficient for the application which inspired this feature, which is spline fitting of roads through control points in Biketerra.</p>
+<p>This sets a minimum point spacing for <code>-maxRefinementRatio</code>. If points are spaced extremely close, and if the max refinement ratio is close to 1, then that fine spacing could result in an excessively small spacing of points along an extended interval. This value sets a minimum of what the extracted point spacing is at the edge of an interval. The default is 4 meters, which should be sufficient for the application which inspired this feature, which is spline fitting of roads through control points in Biketerra.</p>
 
 <p>The key to this parameter is you allow for a smooth transition away from corners but if the value is too small, you may get points interpolated between corner points, which would cause a smooth corner to become multi-segmented. So it should be at least as large as a typical spacing between corner points.</p>
 
@@ -1467,7 +1461,7 @@ Pod::Usage   : for the -help option</code></pre>
 <dt id="repeat-count"><b><code>-repeat</code></b> &lt;count&gt;</dt>
 <dd>
 
-<p>Number of copies of the route to append to the end of the course. This should naturally be applied to a route which is a lappable course. Normally lappable courses are modeled with only a single lap, but there are several reasons one might want to artificially create multiple laps by repeating the lap. One might be if one is going to add a lead-in or finishing leg to the course, for example with the <code>-join</code> option, which would be applied after this command is executed. But in most cases multi-lap races are better modeled by specifying the number of laps at event creation and using a route which covers only one of the laps.</p>
+<p>Number of copies of the route to append to the end of the course. This should naturally be applied to a route which is a lappable course. Normally lappable courses are modeled with only a single lap, but there are several reasons one might want to artificially create multiple laps by repeating the lap. In most cases multi-lap races are better modeled by specifying the number of laps at event creation and using a route which covers only one of the laps.</p>
 
 </dd>
 <dt id="repeatedLaps-count"><b><code>-repeatedLaps</code></b> &lt;count&gt;</dt>
@@ -1545,9 +1539,9 @@ Pod::Usage   : for the -help option</code></pre>
 
 <p>Define one or more non-overlapping named segments for the route. These are defined immediately before the <code>-shiftSF</code> option is applied.</p>
 
-<p>Segments are specified with groups of 3 options separated by comma: a first coordinate specifying the starting distance in meters or &quot;<code>start</code>&quot;, a second coordinate specifying the ending distance in meters or &quot;<code>end</code>&quot;, and a name. The starting coordinate can instead be &quot;<code>start</code>&quot; to begin at the course start, and the ending coordinate can instead be &quot;<code>end</code>&quot; to end at the course end. It is not recommended to use &quot;<code>start</code>&quot; or &quot;<code>end</code>&quot; with a loop course, since for loops, the course will not start or finish at the GPX end.</p>
+<p>Segments are specified with groups of 3 options. Groups are separated by semicolons, while values within a group are separated by commas.</p>
 
-<p>RGT required that segments start a sufficient distance from the beginning of the route, and end a sufficient distance from the end of the route, and also be separated by a sufficient distance. However, this code only checks that they not overlap. There is no way to define segments which overlap the S/F of a lapped course.</p>
+<p>The first coordinate specifies the starting distance in meters or &quot;<code>start</code>&quot;. The second coordinate specifies the ending distance in meters or &quot;<code>end</code>&quot;. The third element is a name.</p>
 
 <p>Segments already defined in the GPX file, for example from GPXMagic or previous runs of this code, are honored, and so new segments may not overlap previously defined segments. Points are interpolated to get an essentially exact match to the specified coordinates. Consider the <code>-stripSegments</code> option to merge segments from the input file if the input file has multiple segments and you wish to replace them.</p>
 
@@ -1557,7 +1551,13 @@ Pod::Usage   : for the -help option</code></pre>
 
 <p>In many cases, the <code>-autoSegments</code> option is a better option, since this will automatically find segments by searching for climbs within a track.</p>
 
-<p>This command is RGT-specific. Since RGT no longer exists it thus serves no purpose. It will be revised if and when another program is identified which develops similar functionality.</p>
+<p>The named segment extension is from RGT Cycling, which no longer exists. It is retained only in case another program wishes to adopt the same convention, but it may be modified or removed in a future release.</p>
+
+</dd>
+<dt id="segments-start-end-name"><b><code>-segments</code></b> &lt;start&gt;,&lt;end&gt;,&lt;name&gt;; ...</dt>
+<dd>
+
+<p>Alternate specification of <code>-segment</code>.</p>
 
 </dd>
 <dt id="selectiveGPXZ-meters"><b><code>-selectiveGPXZ</code></b> &lt;meters&gt; ...</dt>
@@ -1672,10 +1672,10 @@ Pod::Usage   : for the -help option</code></pre>
 <p>The <code>-laneShift</code> option still needs to be specified.</p>
 
 </dd>
-<dt id="shiftTransition-factor"><b><code>-shiftTransition</code></b> &lt;factor&gt;</dt>
+<dt id="shiftTransition-meters"><b><code>-shiftTransition</code></b> &lt;meters&gt;</dt>
 <dd>
 
-<p>If you specify <code>-shiftStart</code> and/or <code>-shiftEnd</code>, then a transition will be applied at the boundaries. By default a reasonable transition length is calculated to avoid excessive gradient perturbations. However, you can specify this multiplier which will increase the transition length if greater than 1, or reduce it if less than 1.</p>
+<p>If you specify <code>-shiftStart</code> and/or <code>-shiftEnd</code>, then a transition will be applied at the boundaries. By default a reasonable transition length is calculated to avoid excessive gradient perturbations. However, you can specify this value which will be adjusted based on the shift. The default is 10, so specify a larger number to incease the transition length and make smoother transitions.</p>
 
 </dd>
 <dt id="shiftSF-meters"><b><code>-shiftSF</code></b> &lt;meters&gt;</dt>
@@ -1815,7 +1815,13 @@ Pod::Usage   : for the -help option</code></pre>
 <dt id="smoothAngle-degrees"><b><code>-smoothAngle</code></b> &lt;degrees&gt;</dt>
 <dd>
 
-<p>For <code>-autoSpacing</code>, determines how dense to place points such that the maximum angle between points is no more than approximately this angle.</p>
+<p>For <code>-autoSpacing</code>, determines how dense to place points such that the maximum angle between points is no more than approximately this angle. Specifying it turns on <code>-autoSpacing</code>.</p>
+
+</dd>
+<dt id="smoothRadians-radians"><b><code>-smoothRadians</code></b> &lt;radians&gt;</dt>
+<dd>
+
+<p>The same as <code>-smoothAngle</code>, but in radians. If both are given, <code>-smoothAngle</code> is used.</p>
 
 </dd>
 <dt id="smoothEnd-meters"><b><code>-smoothEnd</code></b> &lt;meters&gt;</dt>
@@ -2001,7 +2007,7 @@ Pod::Usage   : for the -help option</code></pre>
 <dt id="splitNumber-1-2-3"><b><code>-splitNumber</code></b> &lt;1, 2, 3..&gt;</dt>
 <dd>
 
-<p>If there are multiple splits (<code>-splitAt</code> or <code>-autoSplits</code>), which splits to output. The default is to output all splits if a filename is specified for the output (using a <code>_split</code> with the split number as a suffix) or just the first split if it&#39;s to standard output (&quot;<code>-</code>&quot;). The default can be specified with a non-positive number, or just omitting this option.</p>
+<p>If there are multiple splits (<code>-splitAt</code> or <code>-autoSplits</code>), which splits to output. The default is to output all splits. The default can be specified with a non-positive number, or just omitting this option.</p>
 
 </dd>
 <dt id="startCircuitDistance-meters"><b><code>-startCircuitDistance</code></b> &lt;meters&gt;</dt>
@@ -2111,7 +2117,7 @@ Pod::Usage   : for the -help option</code></pre>
 <dt id="uniformGradient-start-meters-end-meters-bow-meters"><b><code>-uniformGradient</code></b> &lt;start-meters&gt; &lt;end-meters&gt; &lt;bow-meters&gt; ...</dt>
 <dd>
 
-<p>This is similar to <code>-flatten</code>, except instead of setting a fixed altitude at each endpoint, interpolates altitudes from the course. One common application is bridges or tunnels, where a mapping program may use altitudes from the Earth, while the bridge or tunnel more typically takes a uniform gradient. Suspension bridges, for example, may be more parabolic in nature, and that will require future support. This is done before most route processing, but after <code>-join</code> and <code>-splice</code>, and after <code>-reverse</code>.</p>
+<p>This is similar to <code>-flatten</code>, except instead of setting a fixed altitude at each endpoint, interpolates altitudes from the course. One common application is bridges or tunnels, where a mapping program may use altitudes from the Earth, while the bridge or tunnel more typically takes a uniform gradient. Suspension bridges, for example, may be more parabolic in nature. This is done before most route processing, but after <code>-join</code> and <code>-splice</code>, and after <code>-reverse</code>.</p>
 
 <p>The third number, if any, is a bow term, which is how much the center point is above or below the straight line connecting the start and finish point. This results in a uniformly graded gradient rather than a uniform gradient. It is useful for suspension bridges, for example, which have a curved trajectory.</p>
 
@@ -2183,7 +2189,7 @@ Pod::Usage   : for the -help option</code></pre>
 <dt id="zShift-meters"><b><code>-zShift</code></b> &lt;meters&gt;</dt>
 <dd>
 
-<p>Add this to the altitudes in the original file. This is useful for &quot;fantasy courses&quot;, or where altitude is recorded by an improperly zeroed altimeter. This is applied <i>after scaling</i>. So, for example, <code>-zScale 2 -zShift 100</code> will change an altitude 0 to an altitude 200, and an altitude 100 to an altitude 400.</p>
+<p>Add this to the altitudes in the original file. This is useful for &quot;fantasy courses&quot;, or where altitude is recorded by an improperly zeroed altimeter. This is applied <i>after scaling</i>. So, for example, <code>-zScale 2 -zShift 100</code> will change an altitude 0 to an altitude 100, and an altitude 100 to an altitude 300 (scale first, shift second).</p>
 
 </dd>
 <dt id="zShiftEnd-meters"><b><code>-zShiftEnd</code></b> &lt;meters&gt;</dt>
@@ -2206,10 +2212,10 @@ Pod::Usage   : for the -help option</code></pre>
 <p>If you do not specify <code>-zShiftEnd</code>, it will extend to the end of the course. If this is a loop course this may not be what you want, as it may create an altitude step at the S/F.</p>
 
 </dd>
-<dt id="zShiftTransition-factor"><b><code>-zShiftTransition</code></b> &lt;factor&gt;</dt>
+<dt id="zShiftTransition-meters"><b><code>-zShiftTransition</code></b> &lt;meters&gt;</dt>
 <dd>
 
-<p>If you specify <code>-zShiftStart</code> and/or <code>-zShiftEnd</code>, then a transition will be applied at the boundaries. By default a reasonable transition length is calculated to avoid excessive gradient perturbations. However, you can specify this multiplier which will increase the transition length if greater than 1, or reduce it if less than 1.</p>
+<p>If you specify <code>-zShiftStart</code> and/or <code>-zShiftEnd</code>, then a transition will be applied at the boundaries. By default a reasonable transition length is calculated to avoid excessive gradient perturbations.</p>
 
 </dd>
 <dt id="zSmooth-meters"><b><code>-zSmooth</code></b> &lt;meters&gt;</dt>
@@ -2732,7 +2738,7 @@ Pod::Usage   : for the -help option</code></pre>
 </dd>
 </dl>
 
-<p><code>processGPX -stripSegments -autoSegmentMargin 1000 -autoSegmentStretch 1 -autoSegments input.gpx -out output.gpx</code></p>
+<p><code>processGPX -stripSegments -autoSegmentPower 1 -autoSegmentMargin 1000 -autoSegmentStretch 1 -autoSegments input.gpx -out output.gpx</code></p>
 
 <p>This example uses a gradient power of 1, placing a large emphasis on local gradient, but then increases the auto-segment stretch factor from its default to 1. This might be useful if I had a long climb with intermediate descents along the way, and I wanted separate climb segments for each climbing portion rather than the net climb, but I wanted the endpoints of these segments to be on flat road if that was at all possible within the constraints of the margin.</p>
 
@@ -2780,7 +2786,7 @@ Pod::Usage   : for the -help option</code></pre>
 
 <p>The bike speed model isn&#39;t really adjustable, but if you want to run it on a course and see estimated time to each distance, you can do, for example:</p>
 
-<p><code>processGPX route.gpx -addDistance -startTime &quot;09:00 01 Jan 2027&quot; csv:-</code></p>
+<p><code>processGPX route.gpx -addDistance -startTime &quot;09:00 01 Jan 2027&quot; -o csv:-</code></p>
 
 <p>This takes the GPX file <code>route.gpx</code> and preducts what time a strong rider will take to reach each position starting on 0900 on 01 Jan 2027.</p>
 
@@ -2807,7 +2813,7 @@ Pod::Usage   : for the -help option</code></pre>
 <dt id="gradientPower-2"><b><code>-gradientPower 2</code></b></dt>
 <dd>
 
-<p>This is the default value, but is listed here for documentation purposes. It says the suitability of a climb for a gradient sign is proportional to gradient squared. So for example, if a 10% climb gets one if it climbs 20 meters, then a 5% grade would need to gain 40 meters. This also affects the placement of signs, since if a climb is gradual, then steeper, then gradual again, should a single sign be used to cover the entire climb, or should signs be prioritized to the steep portion, then possibly add additional signs to the gradual portions if they meet the threshold? The higher gradient power, the greater the priority placed on steepness. The default of &quot;2&quot; seems to work well.</p>
+<p>This is the default value, but is listed here for documentation purposes. It says the suitability of a climb for a gradient sign is proportional to gradient squared. So for example, if a 10% climb gets one if it climbs 20 meters, then a 5% grade would need to gain 80 meters. This also affects the placement of signs, since if a climb is gradual, then steeper, then gradual again, should a single sign be used to cover the entire climb, or should signs be prioritized to the steep portion, then possibly add additional signs to the gradual portions if they meet the threshold? The higher gradient power, the greater the priority placed on steepness. The default of &quot;2&quot; seems to work well.</p>
 
 </dd>
 </dl>
@@ -2834,7 +2840,7 @@ Pod::Usage   : for the -help option</code></pre>
 
 <p>Suppose you have a Biketerra route and maybe you&#39;ve done some edits with the route editor, but since it&#39;s hard to create smooth corners with the GUI, you want to do some final smoothing before uploading a revised GPX file.</p>
 
-<p>The CBiketerraRoute:&gt; (or <code>BTRoute:</code>) prefix, which downloaded route data directly, is no longer supported. Instead, download the route from the Biketerra route editor using the &quot;save&quot; option. You can save it as a GPX file, which is processed like any other GPX file, or as a JSON file, which preserves annotations such as surface types, bridges, and tunnels if you use the <code>BTJSON:</code> prefix:</p>
+<p>The <code>BiketerraRoute:</code> (or <code>BTRoute:</code>) prefix, which downloaded route data directly, is no longer supported. Instead, download the route from the Biketerra route editor using the &quot;save&quot; option. You can save it as a GPX file, which is processed like any other GPX file, or as a JSON file, which preserves annotations such as surface types, bridges, and tunnels if you use the <code>BTJSON:</code> prefix:</p>
 
 <p><code>processGPX -auto BTJSON:route.json -out BTJSON:route_processed.json</code></p>
 
@@ -2880,9 +2886,9 @@ Pod::Usage   : for the -help option</code></pre>
 
 <p><code>processGPX -gpxz tmp1.gpx -o tmp2.gpx</code></p>
 
-<p><code>processGPX -auto -uniformGradient 1200 1350 5420 5470 tmp2.gpx -o outputFile.gpx</code></p>
+<p><code>processGPX -auto -uniformGradient 1200 1350 0 5420 5470 0 tmp2.gpx -o outputFile.gpx</code></p>
 
-<p>In this example, first the number of points was increased to a 10 meter spacing to provide a minimum gradient resolution. Then GPXZ was done on the entire route. Then finally, two sections were made uniform gradient (after looking up coordinates in a GPX viewer, recognizing distances may differ slightly depending on the assumptions of the editor and processGPX), and typical smoothing was performed.</p>
+<p>In this example, first the number of points was increased to a 10 meter spacing to provide a minimum gradient resolution. Then GPXZ was done on the entire route. Then finally, two sections were made uniform gradient with zero bow (after looking up coordinates in a GPX viewer, recognizing distances may differ slightly depending on the assumptions of the editor and processGPX), and typical smoothing was performed.</p>
 
 <h2 id="specifying-metadata">specifying metadata</h2>
 

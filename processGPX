@@ -95,7 +95,7 @@ use Scalar::Util qw(refaddr);
 #               add elapsed times, improve messages, add maxSpacingRatio 3 to auto, bug in maxSpacingRatio, removed
 #               unused parameters from cropCorners, changed simplifyPoints to handle dr = 0, z0 = 0;
 #               added formatDistance, removed RGT margin from climb detection, added timer to various steps
-#               removed 2 debugging messages
+#               removed  debugging messages
 # version 0.78: Biketerra annotations (JSON) supported.  Input reorganized: loadRoute() for GPX, CSV and Biketerra
 #               JSON, -BTJSON and -GPX options, BTRoute: dropped.  Formatted CSV output.
 #               main loop simplified: smoothing, U-turns, circuits, elevation transforms and named segments moved
@@ -118,6 +118,69 @@ use Scalar::Util qw(refaddr);
 #               track selection (-track or file:n): only the selected track is processed and output (other tracks
 #               were passed through, and -track was ignored), negative numbers count from the last track
 #               loadGPXRoute exits gracefully if GPX error.
+# version 0.79: Gemini bug fixes: URL download fallback (status_line crash, curl/wget without a shell), crossings and
+#               simplified-course CSV write errors reported, -yShift crash (sqrt of a negative number), pole check,
+#               -selectiveLaneShift with only negative shifts crashed, lane shift kept the wrong point at named segment
+#               boundaries and added an annotation at the finish of loops, out-and-back legs lane shifted as loops,
+#               interpolated points (arc and spline interpolation) took the next point's annotations past mid-interval,
+#               -smoothStart/-smoothEnd crashed with position smoothing followed by altitude or gradient smoothing,
+#               a zero transition length (for example -shiftTransition 0) crashed: it is now a step, selective smoothing
+#               transitions on point-to-point courses were 20 m instead of depending on the change in smoothing,
+#               -maxSpacingRatio: infinite loop with -minRefine 0, extra points next to the S/F of closed loops,
+#               Biketerra JSON: annotations ending in a loop's closing interval or past the end removed the route or
+#               crashed, one-point routes crashed, positions in the closing interval of open loops (for example
+#               -segment, -uniformGradient, splits, circuits) were placed on the first interval, -segment wrapping around
+#               the S/F (start > end) duplicated the course instead of creating the segment, added repeatRoute(),
+#               -segment: "end" on a loop includes the closing interval, no single-point segments at the ends of the
+#               course, -circuitFromPosition/-circuitToPosition on a loop with no inner circuit removed the route:
+#               the full lap is now repeated, a circuit wrapping across the S/F of a loop removed the rest of the course,
+#               -startCircuits/-finishCircuits without a distance added one circuit too few, laps of start/finish
+#               circuits shared the same points, -rUTurn: 4-point U-turns with points within 1 m of the turn made a spike back
+#               across the turn-around loop, point-to-point courses ending at their start lost their finish point,
+#               cropping: -prepend with -cropMax or -append spliced the course, negative -cropMin/-cropMax were
+#               ignored, -cropMax beyond the end of a point-to-point course wrapped around, annotations in fitted
+#               arcs and cropped corners: boundaries misplaced or the arc dropped, cropped corners at the S/F lost
+#               their arc, annotations inside a corner cropped without an arc were lost, added pointPositions(),
+#               Biketerra JSON output: strings are escaped, no zero-length annotations at the end of closed loops,
+#               -circle/-straight with an end beyond the route and -autoStraighten on a narrow loop hung,
+#               -circle/-straight with only a start were ignored on point-to-point courses, splits on loops: splits
+#               starting after the first lap gained a lap, a vertex could be added, closed loops repeated the closing point,
+#               -simplify: out-and-back sections could be removed, -simplifyDMin/-simplifyLambda were applied in reverse,
+#               curvature: segment lengths capped at 25 m (was 10 m) except for corner detection, so sparse points don't
+#               exaggerate curvature (-minRadius moved long straight sections with -autoSpacing), curvature smoothing
+#               was a boxcar of +/-3 sigma instead of a Gaussian (corner detection, arc finding),
+#               smoothing: a selective or start/finish sigma field from one pass was added to later passes (eg position
+#               smoothing also applied to -smoothZ and -smoothG), auto smoothing sigma ignored the wrap-around of loops,
+#               -anchorSF with -autoSmoothZ: the auto sigma was scaled twice (or the -autoSmoothG sigma was used),
+#               -cornerEffect: right turns widened gradient smoothing instead of narrowing it,
+#               routes with too few points for an operation crashed or hung (now unchanged), -uniformGradient and
+#               -flatten treated every course as a loop, removed -laneShiftSF (a mistaken alias for -shiftSF),
+#               -cornerCrop and -splineInterpolation/-arcInterpolation start/end ranges wrapping the S/F of loops
+#               selected the excluded part, spline points could be misordered at vertical steps,
+#               -fitArcs: the check that an arc's curvature is uniform had no effect (a sum grew exponentially),
+#               -selectiveSpacing: an interval without an end was ignored on point-to-point courses, spacing was
+#               uneven at the end of an interval, intervals were applied repeatedly and only to the first file,
+#               -smoothAngle didn't trigger -autoSpacing, -auto with a negative -laneShift disabled -cornerCrop,
+#               -rLap: an input loop was not detected, -extendBack had no effect, -autoSpacing without -smooth or -minRadius
+#               didn't add points at corners, with several input files options changed while processing one file
+#               carried over to the next, splits got the gradient/corner waypoints of earlier splits, -flatten and
+#               -uniformGradient groups could take values from the previous group, joined or spliced Biketerra
+#               JSON files with a different default surface took the route's surface, reversing a route
+#               (-reverse etc.) mirrored directions and headings, offset distances on open loops, -splice: an unmatched
+#               splice ended the run, the closest exit point was chosen with the wrong distances, -snap: snapped
+#               points took the annotations of the points they snapped to, opposite-direction road tests used the wrong
+#               neighbours, single snapped points got no -snapTransition, -fixCrossings: the default -crossingAngle
+#               was 0.196 degrees (not 11.25), crossings could be counted twice, the closing segment of loops was not
+#               checked, -crossingTransition equal to -rCrossings divided by zero, -removeSpikes: 2-point spikes were
+#               interpolated with swapped weights, -removeSpikesStart/-removeSpikesEnd were ignored, -fixSteps could
+#               flatten a peak or valley between points of equal altitude, -pruneD was ignored, -zOffset alone was
+#               ignored, -zStart or -zEnd alone tilted point-to-point profiles instead of shifting them, Biketerra JSON
+#               input: segment numbers collided on -join/-splice, a 2-point route or missing annotations crashed, added -smoothRadians
+#               removed boundary segments from namedSegments()
+#               -segment names were cut at commas
+#               -simplify and -minSpacing left stale distances (seen in -addDistance and -addGradient output with -quiet)
+#               on loops, a range ending at the course distance (the default end) matched only the start point
+#               corner waypoints: a sole corner on a loop was deleted, and a right-hand corner at the S/F could be placed off its apex
 
 # ==========================================================================
 # FILE LAYOUT
@@ -136,7 +199,7 @@ use Scalar::Util qw(refaddr);
 #               reduceAngle, reduceDegs, averageAngles, deltaAngle, deltaxy, dotProduct,
 #               crossProduct, turnDirection, turnAngle, calcCurvature
 #        4.4  Latitude / Longitude Geometry
-#               deltalngRadians, deltalng, latlngDistance, latlng2dxdy, pointsAreClose,
+#               deltalngRadians, deltalng, latlngDistance, pointPositions, latlng2dxdy, pointsAreClose,
 #               latlngDotProduct, latlngCrossProduct, latlngAngle, latlngDirection, pointDirection,
 #               addVectorToLatLng, addVectorToPoint, shiftPoint, shiftVertex, segmentIntercept,
 #               points2xys
@@ -170,7 +233,7 @@ use Scalar::Util qw(refaddr);
 #               applyUniformGradient, simplifyMonotonicProfile, simplifyProfile, transformZ, gpxzElevations
 #        4.15 Course Structure
 #               checkAutoLoop, findLoops, makeLoop, processUTurns, reversePoints, cropPoints, splitPoints,
-#               joinPoints, splicePoints, circuitFromPosition, shiftCircuit, addCircuits
+#               joinPoints, splicePoints, repeatRoute, circuitFromPosition, shiftCircuit, addCircuits
 #        4.16 Speed and Time
 #               bikeSpeedModel, addTime, addDuration, distanceAtDuration
 #        4.17 Course Analysis and Annotation
@@ -188,7 +251,7 @@ use Scalar::Util qw(refaddr);
 # 1. CONSTANTS
 # ==========================================================================
 
-my $version = "0.78"; # make sure this matches pod value
+my $version = "0.79"; # make sure this matches pod value
 
 my $number_regexp =
   '[+-]?\d*(?:\d|(?:\.\d+))(?:[eE][-+]?\d+)?';
@@ -273,7 +336,7 @@ my $addDistance = 0;   # whether to not add a distance field
 my $addGradient = 0;   # whether to not add a gradient field
 my $addGradientSigns = 0; # whether to create list of gradient signs (presently waypoints)
 my $addGradientWaypoints = 0; # whether to create list of gradient waypoints
-my $addHeading = 0;  # whether to not add a heading field
+my $addHeading = 0;    # whether to not add a heading field
 my $addSigma = 0;      # whether to create a sigma field when autosmoothing
 my $anchorSF = 0;      # whether to anchor the S/F
 my $append = 0;        # distance to append on finish (allows for a finish zone)
@@ -392,6 +455,7 @@ my $simplifyLambda = 50;  # length scale for transition of threshold
 my $simplifyPoints;    # whether to run simplification algorithm
 my $simplifyZ = 0.1;   # threshold altitude for simplification
 my $smoothAngle;       # angle at which direction changes trigger point interpolation
+my $smoothRadians;     # alternative to $smoothAngle, in radians
 my $smoothEnd;         # where to finish smoothing (default: end)
 my $smoothStart;       # where to start smoothing (default: beginning)
 my $snap;              # whether to check for near-coincident road segments, and make them exactly coincide: upward direction: 1 = up, 2 = down, 0 = none
@@ -460,7 +524,8 @@ my @uniformGradient;      # points come in sets of 2: start point, finish point
 # shortcut options:
 my $auto = 0; # automatically set options based on the course (doesn't turn options off)
 
-my $optionsProcessed = GetOptions (
+# options and the variables they set (the variables are restored to these values for each file)
+my %optionLinks = (
     "addCornerWaypoints!"             => \$addCornerWaypoints,
     "addCurvature!"                   => \$addCurvature,
     "addDirection!"                   => \$addDirection,
@@ -570,14 +635,12 @@ my $optionsProcessed = GetOptions (
     "gpxzStop=f"                      => \$gpxzEnd,
     "gradientPower=f"                 => \$gradientPower,
     "gradientThreshold=f"             => \$gradientThreshold,
-    "h"                               => \$needHelp,
-    "help!"                           => \$needHelp,
+    "h|help!"                         => \$needHelp,
     "interpolate=f"                   => \$spacing,
     "join=s{1,100}"                   => \@join,
     "keywords=s"                      => \$newKeywords,
     "laneShift=f"                     => \$laneShift,
     "laneShiftEnd=f"                  => \$shiftEnd,
-    "laneShiftSF=f"                   => \$shiftSF,
     "laneShiftStart=f"                => \$shiftStart,
     "laneShiftTransition=f"           => \$shiftTransition,
     "lap!"                            => \$loopFlag,
@@ -619,14 +682,13 @@ my $optionsProcessed = GetOptions (
     "repeat=i"                        => \$repeat,
     "repeatedLaps=i"                  => \$repeatedLaps,
     "reverse!"                        => \$reverse,
-    "RGT2BT|RGTtoBT|RGT2Biketerra|RGTtoBiketerra" => \$RGT2BT,
+    "RGT2BT|RGTtoBT|RGT2Biketerra|RGTtoBiketerra!" => \$RGT2BT,
     "rLap=f"                          => \$rLap,
     "rTurnaround=f"                   => \$rTurnaround,
     "rUTurn=f"                        => \$rUTurn,
     "saveCrossingsCSV!"               => \$saveCrossingsCSV,
     "saveSimplifiedCourse!"           => \$saveSimplifiedCourse,
-    "segment=s"                       => \$namedSegments,
-    "segments=s"                      => \$namedSegments,
+    "segment|segments=s"              => \$namedSegments,
     "selectiveGPXZ=f{0,1000}"         => \@selectiveGPXZ,
     "selectiveGSmooth=f{0,1000}"      => \@selectiveSmoothG,
     "selectiveLaneShift=f{0,1000}"    => \@selectiveLaneShift,
@@ -656,6 +718,7 @@ my $optionsProcessed = GetOptions (
     "simplifyZ=f"                     => \$simplifyZ,
     "smooth|smoothing|sigma=f"        => \$lSmooth,
     "smoothAngle=f"                   => \$smoothAngle,
+    "smoothRadians=f"                 => \$smoothRadians,
     "smoothEnd=f"                     => \$smoothEnd,
     "smoothG|sigmaG|gSmooth|gSigma=f" => \$gSmooth,
     "smoothStart=f"                   => \$smoothStart,
@@ -712,11 +775,15 @@ my $optionsProcessed = GetOptions (
     "zShiftTransition=f"              => \$zShiftTransition,
     "zStart=f"                        => \$zStart,
 );
+my $optionsProcessed = GetOptions(%optionLinks);
 
 unless ($optionsProcessed) {
   warn("$0: ERROR processing command line options\n");
   exit(1);
 }
+
+# options given in radians
+$smoothAngle //= $smoothRadians / $deg2rad if (defined $smoothRadians);
 
 if ($needHelp) {
   pod2usage(-exitval=>0, -verbose=>2);
@@ -828,7 +895,20 @@ die("output file name can be specified only if one input file is specified: eith
 
 my $nFilesFailed = 0;  # files skipped because of errors
 
+# save the option values: processing a file can change them, so they are restored for each file
+my %optionRefs = map { ("$_" => $_) } grep { ref($_) =~ /^(SCALAR|ARRAY)$/ } values %optionLinks;
+my %optionValues = map { ($_ => ((ref $optionRefs{$_} eq "ARRAY") ? [ @{$optionRefs{$_}} ] : ${$optionRefs{$_}})) } keys %optionRefs;
+
 fileLoop: for my $file ( @files ) {
+  for my $k ( keys %optionRefs ) {
+    if (ref $optionRefs{$k} eq "ARRAY") {
+      @{$optionRefs{$k}} = @{$optionValues{$k}};
+    } else {
+      ${$optionRefs{$k}} = $optionValues{$k};
+    }
+  }
+  $BTDefaultSurface = $defaultSurface;
+
   note("processing file $file\n");
 
   # process the filetype
@@ -865,17 +945,18 @@ fileLoop: for my $file ( @files ) {
   #
   $autoLoop //= 1;
   $rLap //= 0;
-  my $isLoop = ($rLap == 0 and $loopFlag) // (($rLap != 0 or $autoLoop) and checkAutoLoop(points=> $points));
+  my $isLoop = (($rLap == 0) ? $loopFlag : undef) // (($rLap != 0 or $autoLoop) and checkAutoLoop(points=> $points));
 
-  my ($score0, $scoreD0, $scoreZ0, $maxGradient0, $maxAngle0);
+  my ($score0, $scoreD0, $scoreZ0, $maxGradient0, $maxAngle0, $minGap0);
   unless ($quiet) {
     note("points in original GPX track = ", scalar(@$points), "\n");
-    ($score0, $scoreD0, $scoreZ0, $maxGradient0, $maxAngle0) = calcQualityScore(points=> $points, isLoop=> $isLoop);
+    ($score0, $scoreD0, $scoreZ0, $maxGradient0, $maxAngle0, $minGap0) = calcQualityScore(points=> $points, isLoop=> $isLoop);
     note("quality score of original course = ", sprintf("%.4f", $score0), "\n");
     note("direction score of original course = ", sprintf("%.4f", $scoreD0), "\n");
     note("altitude score of original course = ", sprintf("%.4f", $scoreZ0), "\n");
     note("maximum gradient magnitude of original course = ", formatGradient($maxGradient0) . "\n");
     note("maximum turn angle of original course = ", formatDegs($maxAngle0) . "\n");
+    note("minimum gap between points in original course = ", formatDistance($minGap0, 0.001), "\n");
   }
 
   # eliminate duplicate x,y points
@@ -925,7 +1006,6 @@ fileLoop: for my $file ( @files ) {
     # redo loop flag
     $isLoop = $loopFlag // ($autoLoop && checkAutoLoop(points=> $points));
   }
-
 
 
   #
@@ -997,7 +1077,7 @@ fileLoop: for my $file ( @files ) {
     }
 
     if (! defined $cornerCrop) {
-      $cornerCrop = 3 + $minRadius + ($laneShift // 0);
+      $cornerCrop = 3 + $minRadius + abs($laneShift // 0);
       note("setting -cornerCrop $cornerCrop meters...\n");
     }
 
@@ -1012,12 +1092,9 @@ fileLoop: for my $file ( @files ) {
     }
   }
 
-  # autospacing triggered if max angle specified
-  my $smoothRadians;
-  if ((defined $smoothAngle) && ($smoothAngle <= 0)) {
-    $smoothAngle = 10;
-    $autoSpacing //= 1;
-  }
+  # autospacing triggered if max angle specified (a nonpositive angle is ignored)
+  undef $smoothAngle if ((defined $smoothAngle) && ($smoothAngle <= 0));
+  $autoSpacing //= 1 if (defined $smoothAngle);
   if ($autoSpacing) {
     $smoothAngle //= 15;
   }
@@ -1168,10 +1245,10 @@ fileLoop: for my $file ( @files ) {
     for (my $n = 0; $n < @uniformGradient; $n += 3) {
       my $start = $uniformGradient[$n];
       my $end  = $uniformGradient[$n + 1] if ($n < $#uniformGradient);
-      my $bow   = $uniformGradient[$n + 2] if ($n + 1 < $#uniformGradient);
+      my $bow   = ($n + 1 < $#uniformGradient) ? $uniformGradient[$n + 2] : undef;
       $bow //= 0;
       note("applying uniform gradient between points from $start to $end...\n");
-      $points = applyUniformGradient(points=> $points, start=> $start, end=> $end, bow=> $bow, lambda=> $uniformGradientTransition);
+      $points = applyUniformGradient(points=> $points, start=> $start, end=> $end, bow=> $bow, lambda=> $uniformGradientTransition, isLoop=> $isLoop);
     }
   }
 
@@ -1184,16 +1261,17 @@ fileLoop: for my $file ( @files ) {
     for (my $nf = 0; $nf < @flatten; $nf += 6) {
       my $flattenStart = $flatten[$nf];
       my $zFlatten1    = $flatten[$nf + 1] if ($nf < $#flatten);
-      my $flattenEnd  = $flatten[$nf + 2] if ($nf + 1 < $#flatten);
-      my $zFlatten2    = $flatten[$nf + 3] if ($nf + 2 < $#flatten);
-      my $lambda       = $flatten[$nf + 4] if ($nf + 3 < $#flatten);
-      my $bow          = $flatten[$nf + 5] if ($nf + 4 < $#flatten);
+      # (not "my ... if": these are assigned again below, and would keep the values of the previous group)
+      my $flattenEnd   = ($nf + 1 < $#flatten) ? $flatten[$nf + 2] : undef;
+      my $zFlatten2    = ($nf + 2 < $#flatten) ? $flatten[$nf + 3] : undef;
+      my $lambda       = ($nf + 3 < $#flatten) ? $flatten[$nf + 4] : undef;
+      my $bow          = ($nf + 4 < $#flatten) ? $flatten[$nf + 5] : undef;
       $bow //= 0;
       $lambda //= 10 + sqrt($zSmooth ** 2 + $lSmooth ** 2);
       $flattenEnd //= ($points->[-1]->{distance} + 1000 * $lambda + 1000);
       $zFlatten2   //= $zFlatten1;
       note("flattening course from $flattenStart ($zFlatten1 meters) to $flattenEnd ($zFlatten2 meters)\n");
-      $points = applyUniformGradient(points=> $points, start=> $flattenStart, end=> $flattenEnd, z1=> $zFlatten1, z2=> $zFlatten2, lambda=> $lambda, bow=> $bow);
+      $points = applyUniformGradient(points=> $points, start=> $flattenStart, end=> $flattenEnd, z1=> $zFlatten1, z2=> $zFlatten2, lambda=> $lambda, bow=> $bow, isLoop=> $isLoop);
     }
   }
 
@@ -1298,7 +1376,7 @@ fileLoop: for my $file ( @files ) {
   }
 
   # automatic interpolation at corners
-  if ( $autoSpacing && (($lSmooth > 0) || ($minRadius > 0)) ) {
+  if ( $autoSpacing ) {
     $points =
       doAutoSpacing(
                     points=> $points,
@@ -1325,14 +1403,12 @@ fileLoop: for my $file ( @files ) {
   if ( @selectiveSpacing ) {
     my @intervals = ();
     my @spacings = ();
-    while (@selectiveSpacing) {
-      my $s  = shift(@selectiveSpacing);
-      my $i1 = shift(@selectiveSpacing);
-      my $i2 = shift(@selectiveSpacing);
-      push @intervals, [$i1, $i2];
-      push @spacings, $s;
-      $points = applySelectiveSpacing(points=> $points, intervals=> \@intervals, spacings=> \@spacings, isLoop=> $isLoop);
+    # (@selectiveSpacing is not modified: it is used for each file)
+    for (my $n = 0; $n < @selectiveSpacing; $n += 3) {
+      push @spacings, $selectiveSpacing[$n];
+      push @intervals, [ $selectiveSpacing[$n + 1], $selectiveSpacing[$n + 2] ];
     }
+    $points = applySelectiveSpacing(points=> $points, intervals=> \@intervals, spacings=> \@spacings, isLoop=> $isLoop);
   }
 
 
@@ -1420,16 +1496,17 @@ fileLoop: for my $file ( @files ) {
   # note distance is calculated here... can change from lane shifts
   #
 
-  # if crops may have been specified with negative append or prepend...
-  if ((! $isLoop) && (((! (defined $cropMax)) || ($cropMax <= 0)) && ($append < 0))) {
+  # on point-to-point courses, a negative append or prepend crops the course (unless
+  # cropMax or cropMin is specified).  Cropping is done before any (positive) append or prepend
+  if ((! $isLoop) && ($append < 0) && ((! defined $cropMax) || ($cropMax == 0))) {
     $cropMax = calcCourseDistance(points=> $points, isLoop=> $isLoop) + $append;
-    $cropMax -= $prepend if ($prepend > 0);  # adjust for prepend since cropping done after prepend
   }
-  if ((! defined $cropMin) || ($cropMin <= 0) && ($prepend < 0)) {
+  if ((! $isLoop) && ($prepend < 0) && ((! defined $cropMin) || ($cropMin == 0))) {
     $cropMin = -$prepend;
   }
 
-  if ( ((defined $cropMin) && ($cropMin > 0)) || ((defined $cropMax) && ($cropMax > 0)) ) {
+  # (negative values are measured from the end of the course)
+  if ( ((defined $cropMin) && ($cropMin != 0)) || ((defined $cropMax) && ($cropMax != 0)) ) {
     $points = cropPoints(points=> $points, isLoop=> $isLoop, min=> $cropMin, max=> $cropMax);
     note("points remaining after cropping = ", scalar(@$points), "\n");
     # redo loop flag
@@ -1447,7 +1524,7 @@ fileLoop: for my $file ( @files ) {
     my $shift = abs($laneShift);
     for (my $i = 0; $i <= $#selectiveLaneShift; $i += 2) {
       my $s = $selectiveLaneShift[$i];
-      $shift = abs($s) if ($s > $shift);
+      $shift = abs($s) if (abs($s) > $shift);
     }
     my $shiftDistance = ($shiftTransition // 10) * abs($shift) ** (2/3);
 
@@ -1479,7 +1556,7 @@ fileLoop: for my $file ( @files ) {
   # or data will get clobbered
   #
   my $rPoints = [];
-  if ( (defined $rTurnaround) && ($rTurnaround != 0) ) {
+  if ( (defined $rTurnaround) && ($rTurnaround != 0) && (@$points > 1) ) {
     note("out-and-back...\n");
     $rPoints = [ map { duplicatePoint($_) } @$points ];
     reversePoints(points=> $rPoints, isLoop=> 0, negateShifts=> 0);
@@ -1490,11 +1567,12 @@ fileLoop: for my $file ( @files ) {
   # shift lanes to the right (positive) or left (negative)
   #
   if ( ($laneShift != 0) || (@selectiveLaneShift > 0) ) {
-    $points = applyLaneShift(points=> $points, curvatureSmoothing=> $curvatureSmoothing, isLoop=> $isLoop);
+    # neither leg of an out-and-back is a loop
+    $points = applyLaneShift(points=> $points, curvatureSmoothing=> $curvatureSmoothing, isLoop=> (@$rPoints ? 0 : $isLoop));
     deleteField2(points=> $points, field=> "shift");
     deleteDerivedFields($points);
     if (@$rPoints) {
-      $rPoints = applyLaneShift(points=> $rPoints, curvatureSmoothing=> $curvatureSmoothing, isLoop=> $isLoop);
+      $rPoints = applyLaneShift(points=> $rPoints, curvatureSmoothing=> $curvatureSmoothing, isLoop=> 0);   # the return leg is never a loop
       deleteField2(points=> $rPoints, field=> "shift");
     }
   }
@@ -1639,16 +1717,7 @@ fileLoop: for my $file ( @files ) {
   {
     my $r = (($repeat > 0) ? $repeat : 0) + (($repeatedLaps > 1) ? $repeatedLaps - 1 : 0);
     if ( $r > 0 ) {
-      deleteField2(points=> $points, field=> "distance");
-      my $pPopped = pop(@$points) if (pointsAreClose($points->[0], $points->[-1]));
-      my @pNew = @$points;
-      for my $i ( 1 .. $r ) {
-        for my $p ( @$points ) {
-          push @pNew, duplicatePoint($p);
-        }
-      }
-      push @pNew, $pPopped if (defined $pPopped);
-      $points = \@pNew;
+      $points = repeatRoute(points=> $points, repeats=> $r);
       $isLoop = $loopFlag // checkAutoLoop(points=> $points);
     }
   }
@@ -1656,7 +1725,7 @@ fileLoop: for my $file ( @files ) {
   #
   # add points to beginning or end
   #
-  if ( (! $isLoop) && ($prepend > 0) ) {
+  if ( (! $isLoop) && ($prepend > 0) && (@$points > 1) ) {
     my $p1 = $points->[0];
     my $i = 1;
     my $d;
@@ -1665,7 +1734,9 @@ fileLoop: for my $file ( @files ) {
     my $p2 = $points->[$i];
 
     # figure out if we want to curve the road to split this from the return road
-    if ( ($prepend == $append) && ($rTurnaround != 0) ) {
+    # this is inspired to avoid programs from concluding an out-and-back is a loop
+    # Biketerra is relatively generous in closing loops, as of this writing
+    if ( abs($prepend - $append) < 0.1 and $rTurnaround != 0 ) {
       my $p3 = interpolatePoint($p1, $p2, -0.5 * $prepend / $d, $courseDistance, $isLoop);
       $p3->{ele} = $p1->{ele};
       $p3->{segment} = (defined $segmentName{$p1->{segment}}) ? 0 : $p1->{segment};
@@ -1697,7 +1768,7 @@ fileLoop: for my $file ( @files ) {
       unshift @{$points}, $p3;
     }
   }
-  if ( (! $isLoop) && ($append > 0) ) {
+  if ( (! $isLoop) && ($append > 0) && (@$points > 1) ) {
     my $p1 = $points->[-1];
     my $i = $#$points - 1;
     my $d;
@@ -1753,8 +1824,7 @@ fileLoop: for my $file ( @files ) {
   # for extendback, we calculate the crop crop position here: the loop counts as part
   # of the extension distance
   #
-  my $extendBack = 0;
-  if ((! $isLoop) && ($extendBack > 0)) {
+  if ((! $isLoop) && (($extendBack // 0) > 0)) {
     my $cropBack = calcCourseDistance(points=> $points) + $extendBack;
     note("calculating cropping position for extendBack = $cropBack\n");
     my $R = ($rTurnaround != 0) ? $rTurnaround : 5;
@@ -1794,7 +1864,7 @@ fileLoop: for my $file ( @files ) {
   # split a route.
   # split a route at particular distance points, or into an equal number of pieces
   my $splits;
-  if ( @splitDistance || ($autoSplits > 1) || ($timeSplits > 1) ) {
+  if ( (@splitDistance || ($autoSplits > 1) || ($timeSplits > 1)) && (@$points > 2) ) {
     my $courseDistance = calcCourseDistance( points=> $points, isLoop=> $isLoop );
     my $startZone = 0;     # allow for overlap (was important for RGT)
     my $finishZone = 0;    # allow for a overlap (was important for RGT)
@@ -1849,6 +1919,7 @@ fileLoop: for my $file ( @files ) {
   #
   for my $nSplit ( 0 .. $#$splits ) {
     my $points = $splits->[$nSplit];
+    my $waypoints = (defined $waypoints) ? [ @$waypoints ] : undef;   # each split adds its own waypoints
 
     #
     # automatic segment definition using climb detection
@@ -1938,6 +2009,8 @@ fileLoop: for my $file ( @files ) {
       deleteDerivedFields($points);
       $points = simplifyPoints(points=> $points, z0=> 0, r0=> 0, minSpacing=> $minSpacing);
     }
+    # simplified points keep the distances of the unsimplified course
+    deleteDerivedFields($points) if ( $simplifyPoints || ((defined $minSpacing) && ($minSpacing > 0)) );
 
     # max spacing ratio
     if ( (defined $maxSpacingRatio) && ($maxSpacingRatio > 0) ) {
@@ -1949,13 +2022,14 @@ fileLoop: for my $file ( @files ) {
       note("maxSpacingRatio = $maxSpacingRatio changed point count from $n0 to $n1", $delta, "\n");
     }
 
+
     # editing is done
     unless ($quiet) {
       note("final number of points = ", scalar(@$points), "\n");
-      addDistanceField(points=> $points);
+      addDistanceFieldIfNeeded(points=> $points);
       my $courseDistance= calcCourseDistance(points=> $points, isLoop=> $isLoop);
       note("course distance = ", formatDistance($courseDistance), "\n");
-      my ($score, $scoreD, $scoreZ, $maxGradient, $maxAngle) = calcQualityScore(points=> $points, isLoop=> $isLoop);
+      my ($score, $scoreD, $scoreZ, $maxGradient, $maxAngle, $minGap) = calcQualityScore(points=> $points, isLoop=> $isLoop);
       my $fScore  = (($score0 // 0) == 0)  ? "" : sprintf(" (ratio = %.3f)", $score / $score0);
       my $fScoreD = (($scoreD0 // 0) == 0) ? "" : sprintf(" (ratio = %.3f)", $scoreD / $scoreD0);
       my $fScoreZ = (($scoreZ0 // 0) == 0) ? "" : sprintf(" (ratio = %.3f)", $scoreZ / $scoreZ0);
@@ -1966,6 +2040,7 @@ fileLoop: for my $file ( @files ) {
       note("altitude score of final course = ", sprintf("%.4f", $scoreZ), $fScoreZ, "\n");
       note("maximum gradient magnitude of final course = ", formatGradient($maxGradient), $fMaxGradient, "\n");
       note("maximum turn angle of final course = ", formatDegs($maxAngle), $fMaxAngle, "\n");
+      note("minimum gap between points = ", formatDistance($minGap, 0.001), "\n") if (defined $minGap);
       note("distance from last point to first point = ", formatDistance(latlngDistance($points->[-1], $points->[0])), "\n");
     }
 
@@ -2255,6 +2330,18 @@ sub duplicatePoint {
 }
 
 #
+# give a point a copy of another point's annotations (or none, if that point has none)
+#
+sub copyAnnotations {
+  my ($pTo, $pFrom) = @_;
+  if (defined $pFrom->{annotations}) {
+    $pTo->{annotations} = { %{$pFrom->{annotations}} };
+  } else {
+    delete $pTo->{annotations};
+  }
+}
+
+#
 # close a loop: append a copy of the first point unless the last point
 # already coincides with it
 #
@@ -2263,6 +2350,12 @@ sub copyPoint {
   unless (pointsAreClose($points->[0], $points->[-1])) {
     my $p = duplicatePoint($points->[0]);
     $p->{segment} = $points->[-1]->{segment} if (defined $points->[-1]->{segment});
+    # the closing point ends the course: it keeps the annotations of the last point
+    if (defined $points->[-1]->{annotations}) {
+      $p->{annotations} = { %{$points->[-1]->{annotations}} };
+    } else {
+      delete $p->{annotations};
+    }
     $p->{distance} = $points->[-1]->{distance} + latlngDistance($points->[-1], $p) if (defined $points->[-1]->{distance});
     push @$points, $p;
   }
@@ -2329,11 +2422,11 @@ sub isPointInInterval {
   my $end = $var{end} // $courseDistance // $points->[-1]->{distance};
 
   return 0 unless (defined $s);
-  if ($isLoop) {
-    if (defined $courseDistance) {
-      $start -= floor($start / $courseDistance) * $courseDistance;
-      $end -= floor($end / $courseDistance) * $courseDistance;
-    }
+  if ($isLoop && (($courseDistance // 0) > 0)) {
+    my $endIn = $end;
+    $start -= floor($start / $courseDistance) * $courseDistance;
+    $end -= floor($end / $courseDistance) * $courseDistance;
+    $end = $courseDistance if (($end == 0) && ($endIn > 0));   # an end at the finish is not the start
   }
   return (($s >= $start) || ($s <= $end))
     if ($start > $end);
@@ -2403,21 +2496,19 @@ sub formatDegs {
 }
 
 
-
-
 # ==========================================================================
 # 4.2 INPUT AND OUTPUT
 #   loading GPX files, URLs and Biketerra routes; GPX extensions
 # ==========================================================================
 
 #
-# load a URL as a string
+# load a URL as a string: tries HTTP::Tiny, then curl, then wget; dies if all fail
 #
 sub loadURL {
   my $url = shift();
   my $headers = shift();
 
-  use HTTP::Tiny;
+  require HTTP::Tiny;
 
   my $http = HTTP::Tiny->new();
   my $res;
@@ -2428,27 +2519,31 @@ sub loadURL {
     $res = $http->get($url);
   }
   # Check if the request was successful
-  my $s;
-  if ( $res->{success} ) {
-    $s = $res->{content};
-  } else {
-    warn "Attempt to download data from URL = $url failed:\n" . $res->status_line . "\n";
-    my $command = "curl $url";
-    for my $h ( keys(%$headers) ) {
-      $command = "$command --header " . $h . ":" . $headers->{$h};
+  return $res->{content} if ( $res->{success} );
+  warn "Attempt to download data from URL = $url failed:\n" . $res->{status} . " " . $res->{reason} . "\n";
+
+  # fall back on curl, then wget (for example if HTTP::Tiny lacks SSL support)
+  # commands are run without a shell; each must succeed and return content
+  my @headers = map { "$_: $headers->{$_}" } sort keys %{$headers // {}};
+  my @commands =
+    (
+     [ "curl", "-fsSL", (map { ("-H", $_) } @headers), $url ],
+     [ "wget", "-qO-", (map { "--header=$_" } @headers), $url ],
+    );
+  for my $command ( @commands ) {
+    note("trying ", join(" ", @$command), " ...\n");
+    my $fh;
+    no warnings 'exec';   # a missing command is reported below, not with Perl's warning
+    unless (open($fh, "-|", @$command)) {
+      note("  $command->[0] is not available\n");
+      next;
     }
-    note("trying $command ...\n");
-    eval { $s = `$command` };
-    unless ( defined $s ) {
-      $command = "wget $url";
-      for my $h ( keys(%$headers) ) {
-        $command = "$command --header=" . $h . ":" . $headers->{$h};
-      }
-      note("trying $command ...\n");
-      eval { $s = `$command` };
-    }
+    my $s = do { local $/; <$fh> };
+    my $ok = close($fh);   # false if the command failed
+    return $s if ( $ok && (defined $s) && ($s ne "") );
+    note("  $command->[0] failed\n");
   }
-  return $s;
+  die("ERROR: unable to download $url\n");
 }
 
 #
@@ -2464,12 +2559,13 @@ sub loadRoute {
   $nTrack = 1 if ($nTrack == 0);
   my $storeAnnotations = $var{storeAnnotations} // 0;
   my $fileType = $var{fileType} // 0;
+  my $BTDefaultSurface = $var{BTDefaultSurface};   # for a joined or spliced file: the default surface of the route
   my %segmentNames;
 
 
   # process filetypes
   if ($fileType eq "BTJSON") {
-    return loadBTJSONRoute(file=> $file, nSegment=> $nSegment, storeAnnotations=> $storeAnnotations);
+    return loadBTJSONRoute(file=> $file, nSegment=> $nSegment, storeAnnotations=> $storeAnnotations, BTDefaultSurface=> $BTDefaultSurface);
   }
   if ($fileType eq "CSV") {
     return loadCSVRoute(file=> $file, nSegment=> $nSegment, stripSegments=> $stripSegments, stripWaypoints=> $stripWaypoints, track=> $nTrack, title=> $title);
@@ -2636,6 +2732,7 @@ sub loadBTJSONRoute {
   my $file = $var{file};
   my $nSegment = $var{nSegment} // 0;
   my $storeAnnotations = $var{storeAnnotations} // 0;
+  my $BTDefaultSurface = $var{BTDefaultSurface};   # for a joined or spliced file: the default surface of the route
 
   local $/ = undef;
   my $fp;
@@ -2662,8 +2759,11 @@ sub loadBTJSONRoute {
   my $isLoop = $data->{isLoop};
   my $defaultSurface = $data->{defaultSurface};
   my $pList = (ref $data->{points} eq "ARRAY") ? $data->{points} : [];
-  my $annotations = $data->{annotations};
+  my $annotations = (ref $data->{annotations} eq "ARRAY") ? $data->{annotations} : [];
   my @points;
+
+  # the route is one segment, numbered after those already loaded (as in loadGPXRoute)
+  $nSegment ++;
 
   my @dzs = ();
   my @ds = ();
@@ -2682,8 +2782,8 @@ sub loadBTJSONRoute {
     note("annotation found: $a->[0] from $a->[1] to $a->[2]\n");
   }
 
-  unless (@points) {
-    warn("ERROR: no points found in Biketerra JSON file $file.\n");
+  unless (@points >= 2) {
+    warn("ERROR: ", (@points ? "only one point" : "no points"), " found in Biketerra JSON file $file: a route needs at least two.\n");
     exit(1);
   }
 
@@ -2694,8 +2794,9 @@ sub loadBTJSONRoute {
   my @dzsSorted = sort( {$dzs[$a] <=> $dzs[$b]} (0 .. $#dzs) );
   my $sumw = 0;
   my $sumwdz = 0;
-  for my $i ( @dzsSorted ) {
-    my $f = $i / $#dzs;
+  for my $r ( 0 .. $#dzsSorted ) {
+    my $i = $dzsSorted[$r];
+    my $f = ($r + 1) / (@dzs + 1);   # weight by rank in the sorted heights (never 0 or 1)
     my $w = 218790 * $f ** 8 * (1 - $f) ** 8;
     $sumw += $w;
     $sumwdz += $w * $dzs[$i];
@@ -2715,6 +2816,18 @@ sub loadBTJSONRoute {
       $p->{annotations} = {};
     }
 
+    # index of the point at a Biketerra distance, interpolating a point if necessary.
+    # Distances outside the course are clipped to its start or end
+    my $courseLength = calcCourseDistance(points=> $points, isLoop=> $isLoop);
+    my $pointAt = sub {
+      my $s = shift;
+      return 0 if ($s <= 0.01);
+      return ($isLoop ? 0 : $#$points) if ($s >= $courseLength - 0.01);   # the end of the course
+      my ($pNew, $i) = pointAtPosition(points=> $points, distance=> $s, isLoop=> $isLoop);
+      $points = $pNew if (defined $pNew);
+      return $i // $#$points;
+    };
+
     # fill in annotation data
     for my $a ( @$annotations ) {
       my ($description, $start, $end) = @$a;
@@ -2722,9 +2835,9 @@ sub loadBTJSONRoute {
 
       # find the index of the points, interpolating if necessary.  Do the earlier point first
       # interpolation will affect the index of later points
-      ($points, $i1) = pointAtPosition(points=> $points, distance=> $start) if ($start <= $end);
-      ($points, $i2) = pointAtPosition(points=> $points, distance=> $end);
-      ($points, $i1) = pointAtPosition(points=> $points, distance=> $start) if ($start > $end);
+      $i1 = $pointAt->($start) if ($start <= $end);
+      $i2 = $pointAt->($end);
+      $i1 = $pointAt->($start) if ($start > $end);
 
       # step thru the points and set annotation
       if ($i1 <= $i2) {
@@ -2738,14 +2851,15 @@ sub loadBTJSONRoute {
       }
     }
 
-    # resolve surface type differences
-    if (defined $BTDefaultSurface && $defaultSurface ne $BTDefaultSurface) {
+    # resolve surface type differences: if this file is joined or spliced to a route with a different
+    # default surface, points without a surface type get this file's default surface
+    if ((defined $BTDefaultSurface) && (defined $defaultSurface) && ($defaultSurface ne $BTDefaultSurface)) {
     pLoop: for my $p ( @$points ) {
         for my $k ( keys %{$p->{annotations}} ) {
           next pLoop
             if ($k =~ /^surface:/);
         }
-        $p->{annotations}->{"surface:$BTDefaultSurface"} = 1;
+        $p->{annotations}->{"surface:$defaultSurface"} = 1;
       }
     }
 
@@ -2786,7 +2900,7 @@ sub loadBTJSONRoute {
           nTrack=> 1,
           track=>  $gpx->tracks()->[0],
           waypoints=> [],
-          nSegment=> 1,
+          nSegment=> $nSegment,
           segmentNames=> {},
           extensions=> {},
           BTData=> $BTData,
@@ -3038,7 +3152,8 @@ sub createBTJSON {
       # end annotations
       for my $k ( keys %annotationStart ) {
         if ( (! defined $a) or (! exists $a->{$k}) ) {
-          push @annotations, [$k, $annotationStart{$k}->{distance}, $p->{distance}];
+          push @annotations, [$k, $annotationStart{$k}->{distance}, $p->{distance}]
+            if ($p->{distance} > $annotationStart{$k}->{distance} + 0.001);   # (skip zero-length annotations)
           delete $annotationStart{$k};
         }
       }
@@ -3046,6 +3161,7 @@ sub createBTJSON {
     # terminate all annotations active at final point
     for my $k (keys %{$points->[-1]->{annotations}}) {
       push @annotations, [$k, $annotationStart{$k}->{distance}, $courseDistance]
+        if ($courseDistance > $annotationStart{$k}->{distance} + 0.001)
     }
   }
 
@@ -3074,12 +3190,16 @@ sub createBTJSON {
   #     ["bridge",3942.09,3961.35]
   #   ]
   # }
+  # strings are written as JSON strings: quoted, with any special characters escaped
+  require JSON;
+  my $jsonEncoder = JSON->new->allow_nonref;
+  my $q = sub { return $jsonEncoder->encode("$_[0]"); };
   my $json = "{\n";
   $json .= "  \"app\": \"biketerra\",\n";
-  $json .= "  \"version\": \"$version\",\n" if (defined $version);
-  $json .= "  \"title\": \"$title\",\n" if (defined $title);
+  $json .= "  \"version\": " . $q->($version) . ",\n" if (defined $version);
+  $json .= "  \"title\": " . $q->($title) . ",\n" if (defined $title);
   $json .= "  \"isLoop\": " . ($isLoop ? "true" : "false") . ",\n" if (defined $isLoop);
-  $json .= "  \"defaultSurface\": \"$defaultSurface\",\n" if (defined $defaultSurface);
+  $json .= "  \"defaultSurface\": " . $q->($defaultSurface) . ",\n" if (defined $defaultSurface);
   $json .= "  \"points\": [\n";
   my $formats = join(",", @FIELD_FORMATS{("lat", "lon", "ele", "distance", "ele")});
   for my $i ( 0 .. $#BTPoints ) {
@@ -3094,7 +3214,7 @@ sub createBTJSON {
     $json .= "[\n";
     for my $i ( 0 .. $#annotations ) {
       my $a = $annotations[$i];
-      $json .= "    [\"" . $a->[0] . "\"" . sprintf(",%.4f,%.4f", $a->[1], $a->[2]) . "]";
+      $json .= "    [" . $q->($a->[0]) . sprintf(",%.4f,%.4f", $a->[1], $a->[2]) . "]";
       $json .= "," if ($i < $#annotations);
       $json .= "\n";
     }
@@ -3454,16 +3574,18 @@ sub turnAngle {
 }
 
 # given 2 dxy vectors, return the curvature
-# note max on distance for purposes of curvature
+# note max on distance for purposes of curvature: a turn is assumed to be within this distance of the point
+# (default 25 m: for corner detection, a shorter distance is used, so sharp turns are counted as corners)
 sub calcCurvature {
   my $v1 = shift;
   my $v2 = shift;
+  my $maxLength = shift // 25;
   my ($dx1, $dy1) = @$v1;
   my ($dx2, $dy2) = @$v2;
   my $d1 = sqrt($dx1 ** 2 + $dy1 ** 2);
   my $d2 = sqrt($dx2 ** 2 + $dy2 ** 2);
-  $d1 = 10 if ($d1 > 10);
-  $d2 = 10 if ($d2 > 10);
+  $d1 = $maxLength if ($d1 > $maxLength);
+  $d2 = $maxLength if ($d2 > $maxLength);
   my $cross = $dx1 * $dy2 - $dx2 * $dy1;
   my $dot = $dx1 * $dx2 + $dy1 * $dy2;
   my $c = 2 * atan2($cross, $dot) / ($d1 + $d2);
@@ -3514,6 +3636,18 @@ sub latlngDistance {
   my $a = sin($dlat / 2) ** 2 + cos($lat1) * cos($lat2) * sin($dlng / 2) ** 2;
   my $d = 2 * $rEarth * atan2( sqrt($a), sqrt(1-$a) );
   return $d;
+}
+
+#
+# point positions: generate distances for a set of points
+#
+sub pointPositions {
+  # positions along each set of points, starting at given position
+  my $points = shift;
+  my $s0 = shift // 0;
+  my @s = ( $s0 );
+  push @s, $s[-1] + latlngDistance($points->[$_ - 1], $points->[$_]) for (1 .. $#$points);
+  return @s;
 }
 
 # calculate a coordinate difference between points:
@@ -3847,6 +3981,23 @@ sub isPointOnLine {
   return $isOnRoad;
 }
 
+# the interval (k, k + 1) with k from k1 to k2 - 1 nearest to point px: returns k
+sub nearestInterval {
+  my ($points, $k1, $k2, $px) = @_;
+  my ($kBest, $dBest);
+  for my $k ( $k1 .. $k2 - 1 ) {
+    my ($dx1, $dy1) = latlng2dxdy($px, $points->[$k]);
+    my ($dx2, $dy2) = latlng2dxdy($px, $points->[$k + 1]);
+    my ($f, $d)     = xyPointOnLine([$dx1, $dy1], [$dx2, $dy2], [0, 0]);
+    # beyond the ends of the interval, the distance is to the nearer end point
+    $d = sqrt($dx1 ** 2 + $dy1 ** 2) if ((! defined $f) || ($f < 0));
+    $d = sqrt($dx2 ** 2 + $dy2 ** 2) if ((defined $f) && ($f > 1));
+    # (on a tie, the later interval: a point at a vertex is on the interval starting there)
+    ($kBest, $dBest) = ($k, $d) if ((! defined $dBest) || ($d < $dBest + 0.001));
+  }
+  return $kBest // $k1;
+}
+
 # a corner version of whether the point is on the road...
 # but requires more points.
 # given 4 points, takes a direction from p1 to p2
@@ -3904,9 +4055,9 @@ sub roadTest {
   # first check to see if the point i falls in the range k .. l
   return 0
     unless (
-            ($i > 0) &&
-            ($k > 0) &&
-            ($l > 0) &&
+            ($i >= 0) &&
+            ($k >= 0) &&
+            ($l >= 0) &&
             ($i <= $#$points) &&
             ($k <= $#$points) &&
             ($l <= $#$points)
@@ -3919,8 +4070,8 @@ sub roadTest {
 
   return 0
     unless (
-            ($j > 0) &&
-            ($m > 0) &&
+            ($j >= 0) &&
+            ($m >= 0) &&
             ($j <= $#$points) &&
             ($m <= $#$points)
            );
@@ -4042,8 +4193,17 @@ sub interpolateFields {
   for my $i ( 1 .. $#points ) {
     my $p = $points[$i];
     my $f = $ds[$i] / $ds[-1];
+    # annotations apply to the interval following a point, so interpolated points
+    # take those of the first point (a copy, not shared); the last point keeps its own
+    if ($i < $#points) {
+      if (defined $p1->{annotations}) {
+        $p->{annotations} = { %{$p1->{annotations}} };
+      } else {
+        delete $p->{annotations};
+      }
+    }
     for my $k ( keys %$p1 ) {
-      next if (($k eq "lat") || ($k eq "lon"));
+      next if (($k eq "lat") || ($k eq "lon") || ($k eq "annotations"));
       if ((defined $p1->{$k}) && (defined $p2->{$k})) {
         if ($k eq "segment" ) {
           if ( $p1->{$k} eq $p2->{$k} ) {
@@ -4136,12 +4296,13 @@ sub bracketPosition {
   my $courseDistance = $points->[-1]->{distance};
   if ($isLoop) {
     $courseDistance += latlngDistance( $points->[-1], $points->[0] ) if ($isLoop);
+    return ((0)) if ($courseDistance <= 0);
     $s0 -= $courseDistance * floor($s0 / $courseDistance);
-    return ((0)) if (($s0 < 0.01) || ($s0 > $courseDistance - 0.01));
+    return ((0)) if (($s0 < $close) || ($s0 > $courseDistance - $close));
     my $sLast = $points->[-1]->{distance};
-    return (($#$points)) if (abs($s0 - $sLast) < 0.01);
+    return (($#$points)) if (abs($s0 - $sLast) < $close);
     if ($s0 > $sLast) {
-      return (0, 1);
+      return ($#$points, 0);   # the closing interval, from the last point back to the first
     }
   } else {
     return ((0)) if (abs($s0) < $close);
@@ -4196,9 +4357,13 @@ sub pointAtPosition {
     $d12 = $s2 - $s1;
     $d10 = $s0 - $s1;
   }
+  return ($points, $i1) unless ($d12 > 0);   # coincident points: nothing to interpolate
   my $f = $d10 / $d12;
   if ($interpolate) {
     my $pNew = interpolatePoint($points->[$i1], $points->[$i2], $f, $courseDistance, $isLoop);
+    # in the closing interval of a loop (from the last point to the first), the new point goes at the end
+    return ([ @$points, $pNew ], scalar(@$points))
+      if ($i2 < $i1);
     my @newPoints = (@$points[0 .. $i1], $pNew, @$points[$i2 .. $#$points]);
     return (\@newPoints, $i2);
   } else {
@@ -4381,6 +4546,7 @@ sub addHeadingField {
   addDirectionField(points=> $points, isLoop=> $isLoop) unless (exists $points->[0]->{direction});
   for my $p ( @$points ) {
     my $heading = reduceDegs(90 - $p->{direction} / $deg2rad);
+    $heading += 360 if $heading < 0;
     $p->{heading} = $heading;
   }
 }
@@ -4394,8 +4560,14 @@ sub addCurvatureField {
   my %var =@_;
   my $points = $var{points} // [];
   return unless (@$points);
+  if (@$points < 3) {
+    # no corners
+    $_->{curvature} = 0 for (@$points);
+    return;
+  }
   my $sigma = $var{sigma} // 0;
   my $isLoop = $var{isLoop} // 0;
+  my $maxLength = $var{maxLength};   # maximum segment length for calcCurvature(): its default if undefined
   my $vMin = 0;
   my $vMax = $#$points;
   unless ($isLoop) {
@@ -4438,12 +4610,13 @@ sub addCurvatureField {
                ($isLoop ? ((($w + 1) % @$points) != $u) : ($w < $#$points))
               );
       if (($u == $v) || ($v == $w)) {
-        $points->[$v]->{curvature} = 0;
+        $curvatures[$v] = 0;
+        undef $xyPrev;
         next;
       }
       my $xy = [ latlng2dxdy($points->[$v], $points->[$w]) ];
       $xyPrev //= [ latlng2dxdy($points->[$u], $points->[$v]) ];
-      $curvatures[$v] = calcCurvature($xyPrev, $xy);
+      $curvatures[$v] = calcCurvature($xyPrev, $xy, $maxLength);
       $xyPrev = $xy;
     }
   } continue {
@@ -4523,7 +4696,7 @@ sub addCurvatureField {
     my @smoothCurvatures;
     my $u = 0;
     my $v = 0;
-    my $w = 0;
+    my $n = 0;   # number of points after v in the window
     # for loops, back up the first point
     if ($isLoop) {
       $u = $#$points;
@@ -4539,30 +4712,31 @@ sub addCurvatureField {
         last if (($d < 3) || $u == $v);
         $u = ($u + 1) % @$points;
       }
-      while (1) {
-        my $d = $distances[$w] - $distances[$v];
+      while ($isLoop ? ($n < $#$points) : ($v + $n < $#$points)) {
+        my $d = $distances[($v + $n + 1) % @$points] - $distances[$v];
         $d += $cd while ($d < 0);
-        last if (($d > 3) || $w == ($isLoop ? ($v - 1) % @$points : $#$points));
-        $w = ($w + 1) % @$points;
+        last if ($d > 3);
+        $n ++;
       }
+      my $w = ($v + $n) % @$points;   # last point in the window
       if (($u == $v) || ($w == $v)) {
         push @smoothCurvatures, $curvatures[$v];
       } else {
-        # convolution from u to v
+        # convolution from u to w (distances are in units of sigma)
         my $i = $u;
-        while ($i != $w) {
+        while (1) {
           my $d = $distances[$i] - $distances[$v];
-          $d -= $cd * floor(0.5 + $d / $cd);
-          my $f = ($i == $v) ? 1 : smoothKernel($d / $sigma);
-          my $wf = $ws[$i] * $f;
+          $d -= $cd * floor(0.5 + $d / $cd) if ($isLoop);
+          my $wf = $ws[$i] * smoothKernel($d);
           $sum0 += $wf;
           $sum1 += $curvatures[$i] * $wf;
+          last if ($i == $w);
           $i = ($i + 1) % @$points;
         }
         push @smoothCurvatures, ($sum0 == 0 ? 0 : $sum1 / $sum0);
       }
       $v ++;
-      $w ++ if ($w < $v);
+      $n -- if ($n > 0);
     }
 
     for my $i ( 0 .. $#$points ) {
@@ -4669,6 +4843,13 @@ sub smoothWindow {
   die("processGPX smoothWindow requires one or two transition lengths\n")
     unless ((defined $transitionStart) && (defined $transitionEnd));
 
+  # transition over a distance d, with a transition length w: a step if w is zero
+  my $tr = sub {
+    my ($d, $w) = @_;
+    return transition($d / $w) if ($w > 0);
+    return ($d < 0) ? 1 : ($d > 0) ? 0 : 0.5;
+  };
+
   my ($dStart, $dEnd);
   # loop course with 2 endpoints must be handled specially
   # periodic function with rising edge at start and falling edge at end
@@ -4678,7 +4859,7 @@ sub smoothWindow {
     if ((defined $start) && (defined $end)) {
       my $f = ($start > $end) ? 1 : 0;
       for my $d ( -$courseDistance, 0, $courseDistance ) {
-        $f += transition(($start + $d - $s) / $transitionStart) - transition(($end + $d - $s) / $transitionEnd);
+        $f += $tr->($start + $d - $s, $transitionStart) - $tr->($end + $d - $s, $transitionEnd);
       }
       $f = 0 if ($f < 0);
       $f = 1 if ($f > 1);
@@ -4692,11 +4873,11 @@ sub smoothWindow {
     $dEnd = $end - $s;
   }
   if ( (defined $start) && (defined $end) && ($end < $start) ) {
-    return 1 - transition($dStart / $transition) * transition($dEnd / $transition)
+    return 1 - $tr->($dStart, $transitionStart) * $tr->($dEnd, $transitionEnd)
   } else {
     my $f = 1;
-    $f *= transition(-$dStart / $transition) if (defined $start);
-    $f *= transition(-$dEnd / $transition) if (defined $end);
+    $f *= $tr->(-$dStart, $transitionStart) if (defined $start);
+    $f *= $tr->(-$dEnd, $transitionEnd) if (defined $end);
     return $f;
   }
 }
@@ -4796,7 +4977,7 @@ sub calcSmoothingSigma {
 
   my @gVars;                    # gradient variances
   my @densities;                # point densities
-  my $i1 = 1; # starting point for gradient variance: note we don't calculate for i=0 unless it's a loop
+  my $i1 = $isLoop ? 0 : 1; # starting point for gradient variance: note we don't calculate for i=0 unless it's a loop
   my $i2 = 0; # ending point for gradient variance (can exceed number of points)
 
   if ($isLoop) {
@@ -4813,7 +4994,7 @@ sub calcSmoothingSigma {
     for my $j ( $i1 .. $i2 ) {
       # gradient for each point is the forward gradient
       # so compare gradient of the previous point to gradient of this point
-      my $w = smoothKernel(distanceDifference($points->[$i], $points->[$j % @$points],$courseDistance, $isLoop) / $sigmaAvg);
+      my $w = smoothKernel(pointSeparation($points->[$i], $points->[$j % @$points], $courseDistance, $isLoop) / $sigmaAvg);
       $sum0 += $w;
       # note for point to point, the last gradient is invalid, and there's no difference for the first point
       my $g1 = $points->[$j % @$points]->{gradient};
@@ -4919,8 +5100,8 @@ sub smoothing {
         my $ds = latlngDistance( $points->[$j], $points->[$j - 1] );
         $s += $ds;
 
-        # a 1 radian turn is the same as 2 sigma for cornerEffect = 1
-        $s += $ds * $cornerEffect * ($points->[$j - 1]->{curvature} + $points->[$j]->{curvature}) * $sigma
+        # a 1 radian turn is the same as 2 sigma for cornerEffect = 1 (left or right)
+        $s += $ds * $cornerEffect * (abs($points->[$j - 1]->{curvature}) + abs($points->[$j]->{curvature})) * $sigma
           if ($cornerEffect > 0);
         $j --;
       }
@@ -4935,7 +5116,7 @@ sub smoothing {
         my $m = ($k + 1) % @$points;
         my $ds = latlngDistance( $points->[$l], $points->[$m] );
         $s += $ds;
-        $s += $ds * $cornerEffect * ($points->[$l]->{curvature} + $points->[$m]->{curvature}) * $sigma
+        $s += $ds * $cornerEffect * (abs($points->[$l]->{curvature}) + abs($points->[$m]->{curvature})) * $sigma
           if ($cornerEffect > 0);
         $k ++;
       }
@@ -4955,8 +5136,11 @@ sub smoothing {
         push @us, ($ss[$ii] - $ss[$i - $j]) / $sigma;
       }
 
-      next
-        if ( (@us < 2) );
+      # nothing to smooth with: keep the unsmoothed point
+      if (@us < 2) {
+        push @pNew, \%var;
+        next;
+      }
 
       # linearized approximation
       # more sophisticated approach could use error functions
@@ -5028,6 +5212,7 @@ sub smoothing {
 sub applySmoothing {
   my %var = @_;
   my $points             = $var{points} // [];
+  return $points if (@$points < 3);   # nothing to smooth
   my $isLoop             = $var{isLoop} // 0;
   my $courseDistance     = $var{courseDistance};
   my $lSmooth            = $var{lSmooth} // 0;
@@ -5057,6 +5242,7 @@ sub applySmoothing {
 
   # keep track of the first and last points, if anchoring is happening
   my @endPoints  = ($points->[0], $points->[-1]);
+  my @zAutoSigmas = ();   # auto altitude smoothing sigma at the first and last points, for anchoring
 
   for my $smoothLoop ( 0 .. 4 ) {
     my $smooth;
@@ -5075,11 +5261,15 @@ sub applySmoothing {
 
     next unless ( ($smooth > 0) || @$sSmooth );
 
+    # each pass builds its own sigma field (a field from an earlier pass would add to this pass's smoothing)
+    deleteField2(points=> $points, field=> "sigma");
+
     my $sigma0;
     if ($smoothLoop >= 3) {
       # smooth field is generated from data
       note("calculating auto sigma\n");
-      calcSmoothingSigma( points=> $points, sigmaFactor=> $smooth );
+      calcSmoothingSigma( points=> $points, sigmaFactor=> $smooth, isLoop=> $isLoop );
+      @zAutoSigmas = ($points->[0]->{sigma}, $points->[-1]->{sigma}) if ($smoothLoop == 3);
       $sigma0 = 0;
     } else {
       # parse and check the selective smoothing parameters
@@ -5122,6 +5312,7 @@ sub applySmoothing {
 
         # convert constant smoothing to a smoothing field if there's a smoothStart and/or smoothEnd
         if ( (defined $smoothStart) || (defined $smoothEnd) ) {
+          addDistanceFieldIfNeeded(points=> $points);   # an earlier pass (position smoothing) may have removed it
           $positiveSigmaFound = 0;
           my $lambda = 10 + 4 * $sigma0;
           for my $i ( 0 .. $#$points ) {
@@ -5210,7 +5401,7 @@ sub applySmoothing {
   }
 
   # anchoring: return start point and, if not a loop, finish point to original values
-  anchorEndPoints(points=> $points, endPoints=> \@endPoints, lSmooth=> $lSmooth, zSmooth=> $zSmooth, zAutoSmooth=> $zAutoSmooth, isLoop=> $isLoop)
+  anchorEndPoints(points=> $points, endPoints=> \@endPoints, lSmooth=> $lSmooth, zSmooth=> $zSmooth, zAutoSigmas=> \@zAutoSigmas, isLoop=> $isLoop)
     if ( $anchorSF && (! $isLoop) );
 
   deleteField2(points=> $points, field=> "sigma") unless ($addSigma);
@@ -5226,10 +5417,11 @@ sub applySmoothing {
 sub anchorEndPoints {
   my %var = @_;
   my $points      = $var{points} // [];
+  return if (@$points < 2);
   my $endPoints   = $var{endPoints} // [];
   my $lSmooth     = $var{lSmooth} // 0;
   my $zSmooth     = $var{zSmooth} // 0;
-  my $zAutoSmooth = $var{zAutoSmooth} // 0;
+  my $zAutoSigmas = $var{zAutoSigmas} // [];   # auto altitude smoothing sigma at the first and last points
   my $isLoop      = $var{isLoop} // 0;
 
   addDistanceFieldIfNeeded(points=> $points);
@@ -5244,9 +5436,9 @@ sub anchorEndPoints {
     # the point to anchor
     my $i0 = ($d == 1) ? 0 : -1;
 
-    # if autosmoothing is used, then add that in
-    $sigma{ele} = sqrt($sigma{ele} ** 2 + ($points->[$i0]->{sigma} * $zAutoSmooth) ** 2)
-      if ( (defined $points->[$i0]->{sigma}) && ($zAutoSmooth > 0) );
+    # if autosmoothing is used, then add that in (already scaled by -autoSmoothZ)
+    my $zAutoSigma = $zAutoSigmas->[($d == 1) ? 0 : 1];
+    $sigma{ele} = sqrt($sigma{ele} ** 2 + $zAutoSigma ** 2) if ($zAutoSigma);
 
     # this is from BEFORE smoothing since we've not updated the distance field: this is important
     my $courseDistance = $points->[-1]->{distance} - $points->[0]->{distance};
@@ -5356,15 +5548,7 @@ sub removeDuplicatePoints {
       # annotations apply to the interval following a point, so a combined point takes the
       # annotations of the last of the combined points
       # (except the closing point of a loop, which keeps those of the last point of the course)
-      my $copyAnnotations = sub {
-        my ($pTo, $pFrom) = @_;
-        if (defined $pFrom->{annotations}) {
-          $pTo->{annotations} = $pFrom->{annotations};
-        } else {
-          delete $pTo->{annotations};
-        }
-      };
-      $copyAnnotations->($newPoint, $points->[$i1]) if ($i1 > $i);
+      copyAnnotations($newPoint, $points->[$i1]) if ($i1 > $i);
 
       # segments of the combined points, in order, with the last point of each
       my @segments = ();
@@ -5381,7 +5565,7 @@ sub removeDuplicatePoints {
         for my $k ( 0 .. $#segments ) {
           my $pj = duplicatePoint($newPoint);
           $pj->{segment} = $segments[$k];
-          $copyAnnotations->($pj, $points->[$lastOfSegment[$k]]);
+          copyAnnotations($pj, $points->[$lastOfSegment[$k]]);
           push @pNew, $pj;
         }
         $removedCount -= $#segments;
@@ -5394,11 +5578,11 @@ sub removeDuplicatePoints {
       if ($i1 < $i) {
         $pNew[0] = duplicatePoint($newPoint);
         $pNew[0]->{segment} = $points->[$i1]->{segment} if (defined $points->[$i1]->{segment});
-        $copyAnnotations->($pNew[0], $points->[$i1]);
+        copyAnnotations($pNew[0], $points->[$i1]);
         last;
       }
     }
-    last if ($iNext < $i);
+    last if ($iNext <= $i);   # wrapped around (or a single point)
     $i = $iNext;
   }
 
@@ -5627,9 +5811,10 @@ sub fixSteps {
     }
     my $j = ($i + 1) % @$points;
 
-    # special case: check for repeated points in step
+    # special case: check for repeated points in step (the step continues only while j is at the step's altitude:
+    # otherwise j is a peak or valley between points of equal altitude)
     my $interpolatedPoints = 0;
-    while ($points->[($j + 1) % @$points]->{ele} == $points->[$i]->{ele}) {
+    while (($points->[$j]->{ele} == $points->[$i]->{ele}) && ($points->[($j + 1) % @$points]->{ele} == $points->[$i]->{ele})) {
       $interpolatedPoints ++;
       $j = ($j + 1) % @$points;
       return $points if (($j == $i) || (! $isLoop) && ($j < $i || $j == $#$points));
@@ -5743,7 +5928,9 @@ sub removeSpikes {
           ($gs[$j] <=> 0) != ($gs[$i] <=> 0) &&
           (abs($dgs[$i]) > $spikeGradient) &&
           (abs($dgs[$i]) > abs($dgs[$h])) &&
-          (abs($dgs[$i]) > abs($dgs[$j]))
+          (abs($dgs[$i]) > abs($dgs[$j])) &&
+          (((! defined $start) && (! defined $end)) ||
+           isPointInInterval(points=> $points, isLoop=> $isLoop, start=> $start, end=> $end, distance=> $points->[$i]->{distance}))
        ) {
       note("1-point spike @ i = $i\n");
       my $d1 = $dds[$h];
@@ -5789,19 +5976,24 @@ sub removeSpikes {
            (abs($gs[$h]) > $spikeGradient) &&
            (abs($gs[$j]) > $spikeGradient) &&
            (($zi <=> $zh) * ($zj <=> $zk) == 1) &&
-           (abs($gs[$h] - $gs[$j]) > $spikeGradient)
+           (abs($gs[$h] - $gs[$j]) > $spikeGradient) &&
+           (((! defined $start) && (! defined $end)) ||
+            (isPointInInterval(points=> $points, isLoop=> $isLoop, start=> $start, end=> $end, distance=> $points->[$i]->{distance}) &&
+             isPointInInterval(points=> $points, isLoop=> $isLoop, start=> $start, end=> $end, distance=> $points->[$j]->{distance})))
           ) {
       note("2-point spike @ i = $i, $j\n");
+      # interpolate i and j on the line from h to k: d1 and d2 are the distances from h to i and from i to k,
+      # d3 and d4 from h to j and from j to k
       my $d1 = $dds[$h];
       my $d2 = $dds[$i] + $dds[$j];
       my $d3 = $dds[$h] + $dds[$i];
       my $d4 = $dds[$j];
       if ($d1 == 0 && $d2 == 0) {
-        $zs[$i] = (2 * $zk + $zs[$h]) / 3;
-        $zs[$j] = ($zk + 2 * $zs[$h]) / 3;
+        $zs[$i] = (2 * $zs[$h] + $zk) / 3;
+        $zs[$j] = ($zs[$h] + 2 * $zk) / 3;
       } else {
-        $zs[$i] = ($zs[$h] * $d1 + $zk * $d2) / ($d1 + $d2);
-        $zs[$j] = ($zs[$h] * $d3 + $zk * $d4) / ($d3 + $d4);
+        $zs[$i] = ($zs[$h] * $d2 + $zk * $d1) / ($d1 + $d2);
+        $zs[$j] = ($zs[$h] * $d4 + $zk * $d3) / ($d3 + $d4);
       }
       # update values
       my @us = ($h, $i, $j, $k);
@@ -5872,7 +6064,7 @@ sub isPointPrunable {
   # only prune points in the same segment
   return 0 unless (($s1 == $s2) && ($s2 == $s3));
 
-  if (isPointOnLine ( $p1, $p2, $p3, 1 ) ) {
+  if (isPointOnLine ( $p1, $p2, $p3, $dmax ) ) {
     my $d13 = sqrt(($y3 - $y1) ** 2 + ($x3 - $x1) ** 2);
     my $d23 = sqrt(($y3 - $y2) ** 2 + ($x3 - $x2) ** 2);
 
@@ -5994,13 +6186,20 @@ sub simplifyPoints {
       my $r;
       if ($dr > 0) {
         my $s = sqrt($x ** 2 + $y ** 2);
-        $r = $r00 + $dr * exp(- $s / $lambda);
+        $r = $r0 - $dr * exp(- $s / $lambda);   # r00 at short distances, r0 at long distances
       } else {
         $r = $r0;
       }
       my $dz = $points->[$i]->{ele} - $zi;
       # find the nearest point on the curve
       my ($f, $d) = xyPointOnLine([0, 0], [$xf, $yf], [$x, $y]);  # distance of the interpolated point
+      # distance to the segment, not the infinite line: beyond either end, the distance to that end
+      # (otherwise the far end of an out-and-back can be on the line through the segment ends)
+      if ($f < 0) {
+        ($f, $d) = (0, sqrt($x ** 2 + $y ** 2));
+      } elsif ($f > 1) {
+        ($f, $d) = (1, sqrt(($x - $xf) ** 2 + ($y - $yf) ** 2));
+      }
       my $ddz = $dzf * $f - $dz;   # interpolated altitude difference
       my $score = ($d / $r) ** 2;
       $score += ($ddz / $z0) ** 2 if ($z0 > 0);
@@ -6085,8 +6284,10 @@ sub doAutoSpacing {
       # refine distance -- need to exceed the smoothing length
       # on spacing: minRadius will increase the separation of points,
       # so we need to be careful how we consider this
-      my $lambda = sqrt(1 + $lSmooth ** 2);
-      my $dRefine = 3 * sqrt($lSmooth ** 2 + $minRadius ** 2);
+      # (without smoothing or a minimum radius, points are placed as for 5 meter smoothing, the -auto value)
+      my $lScale = (($lSmooth > 0) || ($minRadius > 0)) ? $lSmooth : 5;
+      my $lambda = sqrt(1 + $lScale ** 2);
+      my $dRefine = 3 * sqrt($lScale ** 2 + $minRadius ** 2);
 
       # interpolate between points in course order, so new points take the annotations
       # of the earlier point (on the second pass the points are reversed)
@@ -6212,7 +6413,10 @@ sub applySelectiveSpacing {
   my $courseDistance = calcCourseDistance(points=> $points, isLoop=> $isLoop);
 
   for my $ni ( 0 .. $#$intervals ) {
-    my $si = $intervals->[$ni] // [];
+    # a copy of the interval (the caller's data is not modified), defaulting to the start and end of the course
+    my $si = [ @{$intervals->[$ni] // []} ];
+    $si->[0] //= 0;
+    $si->[1] //= $courseDistance;
     # check for interval is in order on point-to-point
     my $spacing = $spacings->[$ni % @$spacings];
     next if ((! (defined $spacing)) || ($spacing <= 0));
@@ -6221,9 +6425,6 @@ sub applySelectiveSpacing {
       $si->[1] = $courseDistance - $spacing if ($si->[1] > $courseDistance - $spacing);
       next if ($si->[0] > $si->[1]);
     }
-
-    $si->[0] //= 0;
-    $si->[1] //= $courseDistance;
 
     my $copyPoint = $isLoop && (! pointsAreClose($points->[0], $points->[-1]));
     copyPoint($points) if ($copyPoint);
@@ -6286,9 +6487,10 @@ sub applySelectiveSpacing {
         my $d = $si->[1] - $newPoints[-1]->{distance};
         $d += $courseDistance if ($isLoop && $d < 0);
         my $N = int($d / $spacing + 0.5);
+        my $pLast = $newPoints[-1];
         for my $j ( 1 .. $N - 1 ) {
           my $f = $j / $N;
-          my $p = interpolatePoint($newPoints[-1], $pNext, $f, $courseDistance, $isLoop);
+          my $p = interpolatePoint($pLast, $pNext, $f, $courseDistance, $isLoop);
           push @newPoints, $p;
         }
         # add in the new point
@@ -6497,13 +6699,16 @@ sub addSplines {
     # splines cannot be fit to first or last interval unless it's a loop
     if ($isLoop || (($i > 0) && ($i < ($#$points - 1)))) {
       my $j = ($i + 1) % @$points;
-      next iLoop if (pointsAreClose($points->[$i], $points->[$j], 1));
+      # skip short intervals, including vertical steps (the new points go between i and i + 1)
+      next iLoop if (pointsAreClose($points->[$i], $points->[$j], 1, 1e9));
 
       # if start and end points are specified, then check these
       # both points i and j must pass the test
       if ((defined $start) && (defined $end) && ($end < $start)) {
-        next iLoop if (($points->[$i]->{distance} > $start) || ($points->[$j]->{distance} > $start) );
-        next iLoop if (($points->[$i]->{distance} < $end)   || ($points->[$j]->{distance} < $end) );
+        # the range wraps around the S/F: points must be after start or before end
+        for my $p ( $points->[$i], $points->[$j] ) {
+          next iLoop if (($p->{distance} < $start) && ($p->{distance} > $end));
+        }
       } else {
         next iLoop if ((defined $start) && ( ($points->[$i]->{distance} < $start) || ($points->[$j]->{distance} < $start) ) );
         next iLoop if ((defined $end)   && ( ($points->[$i]->{distance} > $end)   || ($points->[$j]->{distance} > $end) ) );
@@ -6513,10 +6718,6 @@ sub addSplines {
       while (pointsAreClose($points->[$i], $points->[$k], 1, 1e9)) {
         next iLoop if ($k == ($isLoop ? $j : 0));
         $k = ($k - 1) % @$points;
-      }
-      while (pointsAreClose($points->[$i], $points->[$j], 1, 1e9)) {
-        next iLoop if ($j == ($isLoop ? $i : $#$points));
-        $j = ($j + 1) % @$points;
       }
       my $l = ($j + 1) % @$points;
       while (pointsAreClose($points->[$j], $points->[$l], 1, 1e9)) {
@@ -6647,10 +6848,11 @@ sub applyMaxSpacingRatio {
 
     # if we don't have a dBack, calculate it
     my $j = $i;
-    if ((! defined $dBack) && ($isLoop || $i > 1)) {
+    if ((! defined $dBack) && ($isLoop || $i > 0)) {
       $dBack = 0;
       # point far enough to qualify for spaing (ignore points which are essentially coincident)
-      while (($dBack < 0.1) && (($isLoop && $i != ($j + 1) % $N) || ((! $isLoop) && ($j > 0)))) {
+      # (on a loop, step back until wrapping around to point i: this skips a closing duplicate point)
+      while (($dBack < 0.1) && (($isLoop && ((($j - 1) % $N) != $i)) || ((! $isLoop) && ($j > 0)))) {
         $j = ($j - 1) % $N;
         $dBack += $dds[$j];
       }
@@ -6658,7 +6860,7 @@ sub applyMaxSpacingRatio {
     if ((! defined $dForward) && ($isLoop || ($i < $#$points))) {
       my $k = $i;
       $dForward = 0;
-      while (($dForward < 0.1) && (($isLoop && $i != ($k - 1) % $N) || ((! $isLoop) && ($k < $N - 1)))) {
+      while (($dForward < 0.1) && (($isLoop && ((($k + 1) % $N) != $i)) || ((! $isLoop) && ($k < $N - 1)))) {
         $k = ($k + 1) % $N;
         $dForward += $dds[$k];
       }
@@ -6671,12 +6873,13 @@ sub applyMaxSpacingRatio {
 
     if ((defined $dBack) && ($dBack > 0) && ($dd > $ratio * $dBack) or (defined $dForward) && ($dForward > 0) && ($dd > $ratio * $dForward)) {
       # region needs refinement
-      my $sL = $ratio * $dBack if (defined $dBack && $dBack > 0);           # min spacing from left boundary
-      my $sR = $ratio * $dForward if (defined $dForward && $dForward > 0);  # min spacing from right boundary
+      # min spacing from left and right boundaries (undefined if there's no spacing on that side)
+      my $sL = ((defined $dBack) && ($dBack > 0)) ? $ratio * $dBack : undef;
+      my $sR = ((defined $dForward) && ($dForward > 0)) ? $ratio * $dForward : undef;
       my @dLs = (0);  # points on left of interval
       my @dRs = (0);  # points on right of interval
       while ($dLs[-1] + $dRs[0] < $dd) {
-        if ((defined $sL) && ($sL <= $sR)) {
+        if ((defined $sL) && ((! defined $sR) || ($sL <= $sR))) {
             push @dLs, $dLs[-1] + $sL;
             $sL *= $ratio;
           }
@@ -6694,14 +6897,14 @@ sub applyMaxSpacingRatio {
         my $fi = $dLs[$i] / $dd;
         # if all points are L, final L point will be duplicate
         if ($fi < 0.999999) {
-          push @newPoints, interpolatePoint($p, $pNext, $fi);
+          push @newPoints, interpolatePoint($p, $pNext, $fi, $courseDistance, $isLoop);
           push @indexMap, undef;
         }
       }
 
       for my $i ( 1 .. $#dRs - 1 ) {
         my $fi = 1 - $dRs[$i] / $dd;
-        push @newPoints, interpolatePoint($p, $pNext, $fi);
+        push @newPoints, interpolatePoint($p, $pNext, $fi, $courseDistance, $isLoop);
         push @indexMap, undef;
       }
 
@@ -6815,7 +7018,7 @@ sub cropCorners {
             (defined $end) ?
             (
              ($isLoop && ($end < $start)) ?
-             (($d >= $end) && ($d <= $start)) :
+             (($d >= $start) || ($d <= $end)) :
              (($d <= $end) && ($d >= $start))
             ) :
             ($d >= $start)
@@ -6847,6 +7050,27 @@ sub cropCorners {
   my @pNew = ();
 
   my $ic = 0;
+
+  # map annotations from the original points of a cropped corner (between distances dStart and dEnd)
+  # onto its replacement: the entry point, the new (arc) points, and the exit point.  Returns the
+  # new points, including any added to place annotation boundaries
+  my $mapCorner = sub {
+    my ($pEntry, $pExit, $dStart, $dEnd, $newPoints) = @_;
+    return $newPoints unless (exists $points->[0]->{annotations});
+    # the original points inside the corner, in course order (on a loop the corner may wrap around the S/F)
+    my $span = $dEnd - $dStart;
+    my @inside =
+      map { $_->[1] }
+      sort { $a->[0] <=> $b->[0] }
+      grep { ($_->[0] > $epsilon) && ($_->[0] < $span - $epsilon) }
+      map {
+        my $d = $_->{distance} - $dStart;
+        $d -= $courseDistance * floor($d / $courseDistance) if ($isLoop && ($courseDistance > 0));
+        [ $d, $_ ];
+      } @$points;
+    my $mapped = mapAnnotations([ $pEntry, @inside, $pExit ], [ $pEntry, @$newPoints, $pExit ]);
+    return [ @$mapped[1 .. $#$mapped - 1] ];
+  };
   # position of first crop point: may be before start of course if a loop
   my $dc1 = $points->[$cropCorners[$ic]]->{distance} - $cornerCrop;
   # position of second crop point
@@ -6924,42 +7148,56 @@ sub cropCorners {
               }
             }
 
-            # map annotations
-            if (exists $points->[0]->{annotations}) {
-              my @mapPoints1 = ( $arcPoint2 );
-              my $iMap = $cropCorners[$ic];
-              $iMap -- while ($points->[$iMap - 1]->{distance} > $dc1 + $epsilon);
-              my $iMap0 = $iMap;
-              while ($iMap != $iMap0 and distanceDifference($arcPoint1, $points->[$iMap]) < 2 * $cornerCrop - 2 * $epsilon) {
-                push @mapPoints1, $points->[$iMap];
-                $iMap ++;
-              }
-              push @mapPoints1, $arcPoint3;
-              my @mapPoints2 = ($arcPoint2, @$newPoints, $arcPoint3);
-              mapAnnotations(\@mapPoints1, \@mapPoints2);
+            # map annotations (this may add points to the arc)
+            $newPoints = $mapCorner->($pa, $pb, $dc1, $dc2, $newPoints);
+            $iClosest = undef;
+            $dClosest = latlngDistance($pa, $points->[0]);
+            for my $iFit ( 0 .. $#$newPoints ) {
+              my $dFit = latlngDistance($newPoints->[$iFit], $points->[0]);
+              ($iClosest, $dClosest) = ($iFit, $dFit) if ($dFit < $dClosest);
             }
 
-            # check if we need to shift the S/F
+            # the new S/F is the point closest to the original S/F: an arc point, the corner
+            # entry point (pa), or the existing first point (pb).  The arc goes from pa to pb
             if (latlngDistance($pb, $points->[0]) > $dClosest) {
               if (defined $iClosest) {
                 push @pNew, @$newPoints[0 .. $iClosest - 1];
                 # add the curve points to the beginning of the new points
                 unshift @pNew, @$newPoints[$iClosest .. $#$newPoints];
               } else {
-                # closest point is first crop point
+                # closest point is the corner entry point: it starts the course, followed by the arc
                 pop @pNew;
-                unshift @pNew, $pa;
+                unshift @pNew, $pa, @$newPoints;
               }
+            } else {
+              # the S/F is unchanged: the arc ends the course
+              push @pNew, @$newPoints;
             }
           } else {
+            # straight chord from pa to pb: points on it for annotation boundaries inside the corner
+            my $chord = $mapCorner->($pa, $pb, $dc1, $dc2, []);
             # interpolate new S/F point
             my $f = ($courseDistance - $pa->{distance}) / ($courseDistance + $pb->{distance} - $pa->{distance});
             if ($f * $cornerCrop < 0.1) {
+              # the S/F moves to pa, followed by the chord
               pop @pNew;
-              unshift @pNew, $pa;
+              unshift @pNew, $pa, @$chord;
             }
             elsif ((1 - $f) * $cornerCrop > 0.1) {
-              unshift @pNew, interpolatePoint($pa, $pb, $f, $courseDistance, $isLoop);
+              # the S/F is on the chord: chord points before it end the course, those after it start it
+              # (a chord point within 0.1 m of the S/F is the S/F: it starts the annotations there)
+              my $dSF = $f * latlngDistance($pa, $pb);
+              my @before = grep { latlngDistance($pa, $_) < $dSF - 0.1 } @$chord;
+              my @at     = grep { abs(latlngDistance($pa, $_) - $dSF) <= 0.1 } @$chord;
+              my @after  = grep { latlngDistance($pa, $_) > $dSF + 0.1 } @$chord;
+              my $pSF = interpolatePoint($pa, $pb, $f, $courseDistance, $isLoop);
+              my $pPrev = (@at) ? $at[-1] : (@before) ? $before[-1] : $pa;   # annotations of the interval the S/F starts
+              $pSF->{annotations} = { %{$pPrev->{annotations}} } if (defined $pPrev->{annotations});
+              push @pNew, @before;
+              unshift @pNew, $pSF, @after;
+            } else {
+              # the S/F is unchanged: the chord ends the course
+              push @pNew, @$chord;
             }
           }
           last pointLoop;
@@ -6997,8 +7235,8 @@ sub cropCorners {
     delete $pNew[-1]->{interpolated} if (@pNew);
     delete $p1->{interpolated} if (defined $p1);
 
-    # arc fit
-    if ($cornerCropArcFit && @pNew) {
+    # arc fit (on a point-to-point course, an arc needs a point before the corner)
+    if ($cornerCropArcFit && @pNew && ($isLoop || (@pNew > 1))) {
       my $arcPoint1 = (@pNew > 1) ? $pNew[-2] : $points->[-1];
       my $arcPoint2 = $pNew[-1];
       my $arcPoint3 = $p1;
@@ -7009,22 +7247,13 @@ sub cropCorners {
       # mark cropped corners as not interpolated
       deleteField(points=> $newPoints, field=> "interpolated");
 
-      # map annotations
-      if (exists $points->[0]->{annotations}) {
-        my @mapPoints1 = ( $arcPoint2 );
-        my $iMap = $cropCorners[$ic];
-        $iMap -- while ($points->[$iMap - 1]->{distance} > $dc1 + $epsilon);
-        while ($iMap <= $#$points and $points->[$iMap]->{distance} < $dc2 - $epsilon) {
-          push @mapPoints1, $points->[$iMap];
-          $iMap ++;
-        }
-        push @mapPoints1, $arcPoint3;
-        my @mapPoints2 = ($arcPoint2, @$newPoints, $arcPoint3);
-        mapAnnotations(\@mapPoints1, \@mapPoints2);
-      }
+      # map annotations (this may add points to the arc)
+      $newPoints = $mapCorner->($arcPoint2, $arcPoint3, $dc1, $dc2, $newPoints);
 
       push @pNew, @$newPoints;
-      @$newPoints = ();
+    } elsif (@pNew) {
+      # straight chord across the corner: annotation boundaries inside the corner get points on it
+      push @pNew, @{$mapCorner->($pNew[-1], $p1, $dc1, $dc2, [])};
     }
 
     # skip to next corner point
@@ -7199,6 +7428,7 @@ sub arcFit {
 sub applyMinRadius {
   my %var = @_;
   my $points    = $var{points}  // [];
+  return $points if (@$points < 3);   # no corners
   my $curvatureSmoothing  = $var{curvatureSmoothing} // 0;
   my $start = $var{start};
   my $end = $var{end};
@@ -7420,6 +7650,7 @@ sub processCircle {
   my %var = @_;
 
   my $points = $var{points};
+  return if (@$points < 3);   # needs at least 3 points to fit a circle
   my $circle = $var{circle};
   my $circleStart = $var{circleStart};
   my $circleEnd = $var{circleEnd};
@@ -7452,17 +7683,15 @@ sub processCircle {
     my $cEnd = $circleEnds[$iCircle];
     next if (
              (! ( (defined $cStart) || (defined $cEnd) ) ) ||
-             ((! $isLoop) && ($cStart >= $cEnd))
+             ((! $isLoop) && (defined $cStart) && (defined $cEnd) && ($cStart >= $cEnd))
             );
 
     # get points to be replaced by circle
     my $iStart;
     if (defined $cStart) {
       my $i = 0;
-      while ($points->[$i]->{distance} < $cStart) {
-        $i ++;
-        return if ($i > $#$points);
-      }
+      $i ++ while (($i <= $#$points) && ($points->[$i]->{distance} < $cStart));
+      next if ($i > $#$points);   # the start is beyond the end of the route
       $iStart = $i;
     } else {
       $iStart = 0;
@@ -7470,10 +7699,7 @@ sub processCircle {
     my $iEnd;
     if (defined $cEnd) {
       my $i = 0;
-      while ($points->[$i + 1]->{distance} < $cEnd) {
-        $i ++;
-        return if ($i > $#$points);
-      }
+      $i ++ while (($i < $#$points) && ($points->[$i + 1]->{distance} < $cEnd));   # (the last point if beyond the route)
       $iEnd = $i;
     } else {
       $iEnd = $#$points;
@@ -7500,9 +7726,11 @@ sub processCircle {
     # now we have a list of points and distances... create the circle
     my ($xyfit, $rCircle) = fitCircle(points=> \@xys);
 
-    # check if we weren't able to fit circle (colinear points)
-    die("ERROR fitting circle to points (check for colinearity)\n")
-      unless ( (defined $xyfit) && (defined $rCircle) );
+    # check if we weren't able to fit circle (fewer than 3 points, or colinear points)
+    unless ( (defined $xyfit) && (defined $rCircle) ) {
+      warn("WARNING: unable to fit a circle to the points from $points->[$iStart]->{distance} m (too few, or colinear): skipping\n");
+      next;
+    }
 
     # center is relative to first point.
     my $pCenter = addVectorToPoint($points->[$iStart], $xyfit);
@@ -7510,6 +7738,7 @@ sub processCircle {
     # for each point, adjust the radius to the center point to the fitted radius
     for my $i ( $iStart .. $iEnd ) {
       my $d = latlngDistance($points->[$i], $pCenter);
+      next unless ($d > 0);   # a point at the center has no direction to move
       my $f = $rCircle / $d;
       my ($dx, $dy) = latlng2dxdy($pCenter, $points->[$i]);
       my $pNew =  addVectorToPoint($pCenter, [$dx * $f, $dy * $f]);
@@ -7583,9 +7812,9 @@ sub findArcs {
       $cSum  += ( $points->[$i]->{curvature} + $points->[$j]->{curvature} ) * $d / 2;
       $c2Sum += ( $points->[$i]->{curvature} ** 2 + $points->[$j]->{curvature} ** 2 ) * $d / 2;
       $cdSum += ( $dTot * $points->[$i]->{curvature} + ($dTot + $d) * $points->[$j]->{curvature} ) * $d / 2;
-      $dSum  += ($dSum + $d / 2) * $d;
-      $dTot  += $d;
+      $dSum  += ($dTot + $d / 2) * $d;
       $d2Sum += ($dTot ** 2 + ($dTot + $d) ** 2) * $d / 2;
+      $dTot  += $d;
       $N ++;
       $i = $j
     }
@@ -7610,6 +7839,7 @@ sub findArcs {
 
     # first point in possible arc
     $i ++ while ((abs($points->[$i]->{curvature}) < $cMin) && ($i < $#$points));
+    last iLoop if ($i >= $#$points);   # no room for an arc
     # last point in possible arc
     $j = $i + 1;
 
@@ -7670,9 +7900,7 @@ sub findArcs {
       # smoothing spreads curvature beyond the arc: trim end points with near-zero (< 10% of mean) unsmoothed curvature
       $i ++ while ( ($i < $j - 2) && ($points->[$i]->{rawCurvature} * $mean < 0.1 * $mean ** 2) );
       $j -- while ( ($j > $i + 2) && ($points->[$j]->{rawCurvature} * $mean < 0.1 * $mean ** 2) );
-      my $d = $j - $i;
-      $d -= int($d / @$points);
-      push @arcs, [$i, $j] if ($d > 1);
+      push @arcs, [$i, $j] if ($j - $i > 1);
     }
     $j = $j + 2;
   }
@@ -7920,8 +8148,21 @@ sub findAndFitArcs {
     deleteField2(points=> $pNew, field=> "startFinish");
     delete $pSF->{startFinish};
     deleteDerivedFields($pNew);
-    # close the loop: with the original last point if the start/finish point is unchanged
-    push @$pNew, ( (refaddr($pNew->[0]) == refaddr($pSF)) ? $pLast : duplicatePoint($pNew->[0]) ) if ($closed);
+    # close the loop: with the original last point if the start/finish point is unchanged,
+    # otherwise a copy of the new first point with the annotations of the last point
+    if ($closed) {
+      if (refaddr($pNew->[0]) == refaddr($pSF)) {
+        push @$pNew, $pLast;
+      } else {
+        my $pClose = duplicatePoint($pNew->[0]);
+        if (defined $pNew->[-1]->{annotations}) {
+          $pClose->{annotations} = { %{$pNew->[-1]->{annotations}} };
+        } else {
+          delete $pClose->{annotations};
+        }
+        push @$pNew, $pClose;
+      }
+    }
   }
 
   note("arc fitting completed in ", time() - $timerStart, " seconds\n");
@@ -8007,8 +8248,8 @@ sub processStraight {
   my @a = (defined $straightStart) ? @$straightStart : ();
   my @b = (defined $straightEnd) ?  @$straightEnd : ();
   while (@a || @b) {
-    push @straightStarts, shift @a if (@a);
-    push @straightEnds, shift @b if (@b);
+    push @straightStarts, shift @a;
+    push @straightEnds, shift @b;
   }
 
   for my $iStraight ( 0 .. $#straightStarts ) {
@@ -8019,17 +8260,15 @@ sub processStraight {
     my $sEnd = $straightEnds[$iStraight];
     next if (
              (! ( (defined $sStart) || (defined $sEnd) ) ) ||
-             ((! $isLoop) && ($sStart >= $sEnd))
+             ((! $isLoop) && (defined $sStart) && (defined $sEnd) && ($sStart >= $sEnd))
             );
 
     # get points to be replaced by straight
     my $iStart;
     if (defined $sStart) {
       my $i = 0;
-      while ($points->[$i]->{distance} < $sStart) {
-        $i ++;
-        return if ($i > $#$points);
-      }
+      $i ++ while (($i <= $#$points) && ($points->[$i]->{distance} < $sStart));
+      next if ($i > $#$points);   # the start is beyond the end of the route
       $iStart = $i;
     } else {
       $iStart = 0;
@@ -8037,10 +8276,7 @@ sub processStraight {
     my $iEnd;
     if (defined $sEnd) {
       my $i = 0;
-      while ($points->[$i + 1]->{distance} < $sEnd) {
-        $i ++;
-        return if ($i > $#$points);
-      }
+      $i ++ while (($i < $#$points) && ($points->[$i + 1]->{distance} < $sEnd));   # (the last point if beyond the route)
       $iEnd = $i;
     } else {
       $iEnd = $#$points;
@@ -8124,9 +8360,10 @@ sub autoStraighten {
     while ( ($j < $i + 2) || ($points->[$j % @$points]->{distance} + int($j / scalar(@$points)) * $courseDistance - $points->[$i]->{distance} < $minLength) ) {
       $j ++;
 
-      # if we cannot get a segment long enough on point-to-point, we're too close to the finish
+      # if we cannot get a segment long enough on point-to-point, we're too close to the finish;
+      # on a loop, a segment can't be a full lap or more
       last iLoop
-        if (! ($isLoop || ($j <= $#$points)) );
+        if ( ($isLoop) ? ($j >= $i + @$points) : ($j > $#$points) );
     }
 
     # check if points meet the alignment test
@@ -8136,6 +8373,7 @@ sub autoStraighten {
   kLoop: while (1) {
       my $k = $j + 1;
       last if ((! $isLoop) && ($k > $#$points));
+      last if ($isLoop && ($k >= $i + @$points));   # not a full lap or more
       last kLoop unless (alignmentTest($points, $i, $k, $maxDeviation));
       $j = $k;
     }
@@ -8181,7 +8419,7 @@ sub autoStraighten {
     # we found a straight section!  Now straighten it, and start over with the last straightened point
     # this deletes the distance field
     straightenPoints( points=> $points, isLoop=> $isLoop, startIndex=> $i, endIndex=> $j, deleteFields=> 0);
-    $pointCount += $j - $i - 2;
+    $pointCount += $j - $i - 1;
 
     # jump to end of straightened portion
     $i = $j;
@@ -8221,31 +8459,41 @@ sub shiftRoute {
   my ($dLat, $dLon);
 
   if (($xShift != 0) || ($yShift != 0)) {
+    # the first point before the shift (at -newLat, -newLon if specified)
+    my $pStart = duplicatePoint($p0);
+    $pStart->{lat} = $newLat if (defined $newLat);
+    $pStart->{lon} = $newLon if (defined $newLon);
+    my $lat0 = $pStart->{lat};
+
     $dLat = $yShift / $lat2y;
-    die("yShift results in point moving beyond a pole; aborting.\n")
-      if (abs($p0->{lat} + $dLat) > 180);
+    if (abs($lat0 + $dLat) > 90) {
+      warn("ERROR: yShift results in point moving beyond a pole; aborting.\n");
+      exit(1);
+    }
     # average of cosine
     if (abs($dLat) < 0.001) {
-      my $c = cos($deg2rad * ($p0->{lat} + $dLat / 2));
+      my $c = cos($deg2rad * ($lat0 + $dLat / 2));
       $dLon = ($c > 0) ? $xShift / ($c * $lat2y) : 0;
-    } else {
-      my $c = (sin($deg2rad * ($p0->{lat} + $dLat)) - sin($deg2rad * ($p0->{lat}))) / ($deg2rad * $dLat);
+    } elsif ($xShift != 0) {
+      my $c = (sin($deg2rad * ($lat0 + $dLat)) - sin($deg2rad * ($lat0))) / ($deg2rad * $dLat);
 
       $dLon = ($c > 0) ? $xShift / ($c * $lat2y) : 0;
       # check the distance
-      my $p = duplicatePoint($p0);
-      $p->{lat} = reduceDegs($p0->{lat} + $dLat);
-      $p->{lon} = reduceDegs($p0->{lon} + $dLon);
+      my $p = duplicatePoint($pStart);
+      $p->{lat} = $lat0 + $dLat;
+      $p->{lon} = reduceDegs($pStart->{lon} + $dLon);
 
       # calc the distance along the x axis to the new point.  This should be xShift
+      # (rounding can make the squared distance slightly negative)
       for my $i ( 0 .. 19 ) {
-        my $dx = sqrt(latlngDistance($p0, $p) ** 2 - $yShift ** 2) * ($xShift <=> 0);
-        if ($xShift != 0) {
-          my $f = $xShift / $dx;
-          $dLon *= $f;
-          $p->{lon} = $p0->{lon} + $dLon;
-        }
+        my $dx2 = latlngDistance($pStart, $p) ** 2 - $yShift ** 2;
+        my $dx = sqrt(($dx2 > 0) ? $dx2 : 0) * ($xShift <=> 0);
+        last if ($dx == 0);
+        $dLon *= $xShift / $dx;
+        $p->{lon} = reduceDegs($pStart->{lon} + $dLon);
       }
+    } else {
+      $dLon = 0;
     }
   } else {
     $dLat = 0;
@@ -8352,15 +8600,23 @@ sub applyLaneShift {
   my $arcStep  = 15 * $deg2rad;           # maximum angle step on rounded corners
   my @geometryFields = qw(curvature distance gradient direction heading);
 
-  # drop repeated points
+  # drop repeated points (coincident horizontally, so no segment has zero length).
+  # The later point is kept, since annotations apply to the interval following a point;
+  # where the earlier point is on another segment, it is kept to be restored as the
+  # end of its segment (in %segmentEnd, by the index of the point kept)
   my @p = ();
+  my %segmentEnd = ();
   for my $pt ( @$points ) {
-    next if (@p && (pointsAreClose($p[-1], $pt)));
+    if (@p && (pointsAreClose($p[-1], $pt, 0.05, 1e9))) {
+      $segmentEnd{$#p} //= $p[-1] if (($p[-1]->{segment} // 0) ne ($pt->{segment} // 0));
+      $p[-1] = $pt;
+      next;
+    }
     push @p, $pt;
   }
 
   # a loop may have the first point repeated at the end
-  my $closed = ($isLoop and @p > 2 and pointsAreClose($p[-1], $p[0]));
+  my $closed = ($isLoop and @p > 2 and pointsAreClose($p[-1], $p[0], 0.05, 1e9));   # horizontally coincident
   pop @p if $closed;
 
   # shift values
@@ -8687,11 +8943,26 @@ sub applyLaneShift {
 
   # new points: copies of the source points, with the shifted position
   my @pNew = ();
+  my %segmentEndDone = ();
   for my $pt ( @q ) {
-    if (@pNew &&
+    # restore the end of the previous segment before the first point from a segment boundary vertex
+    my $v = $pt->[2];
+    if ( (! defined $pt->[5]) && (exists $segmentEnd{$v}) && (! $segmentEndDone{$v}++) ) {
+      my $pEnd = duplicatePoint($segmentEnd{$v});
+      ($pEnd->{lat}, $pEnd->{lon}) = ($pt->[3], $pt->[4]);
+      ($pEnd->{_x}, $pEnd->{_y}, $pEnd->{_segmentEnd}) = ($pt->[0], $pt->[1], 1);
+      push @pNew, $pEnd;
+    }
+    if (@pNew && (! $pNew[-1]->{_segmentEnd}) &&
         (sqrt(($pt->[0] - $pNew[-1]->{_x}) ** 2 + ($pt->[1] - $pNew[-1]->{_y}) ** 2) < $eps)) {
-      # merged point: keep its not-interpolated status
+      # merged point: keep its not-interpolated status, and the annotations of the
+      # later point (they apply to the following interval)
       delete $pNew[-1]->{interpolated} if ($pt->[6]);
+      if (defined $p[$v]->{annotations}) {
+        $pNew[-1]->{annotations} = { %{$p[$v]->{annotations}} };
+      } else {
+        delete $pNew[-1]->{annotations};
+      }
       next;
     }
     my $pNew = duplicatePoint($p[$pt->[2]]);
@@ -8710,9 +8981,18 @@ sub applyLaneShift {
   pop @pNew
     if ($isLoop && (@pNew > 1) &&
         (sqrt(($pNew[0]->{_x} - $pNew[-1]->{_x}) ** 2 + ($pNew[0]->{_y} - $pNew[-1]->{_y}) ** 2) < $eps));
-  delete @{$_}{"_x", "_y"} for @pNew;
-  push @pNew, duplicatePoint($pNew[0])
-    if ($closed);
+  delete @{$_}{"_x", "_y", "_segmentEnd"} for @pNew;
+  # close the loop: the closing point is at the start, but ends the course, so it keeps
+  # the annotations of the last point (not those of the first point)
+  if ($closed) {
+    my $pClose = duplicatePoint($pNew[0]);
+    if (defined $pNew[-1]->{annotations}) {
+      $pClose->{annotations} = { %{$pNew[-1]->{annotations}} };
+    } else {
+      delete $pClose->{annotations};
+    }
+    push @pNew, $pClose;
+  }
 
   # keep shift: applyMinRadius() uses it for smoothing after the shift
   deleteDerivedFields(\@pNew, \@geometryFields);
@@ -8913,7 +9193,7 @@ sub snapPoints {
 
   # if we're snapping later for earlier, flip points
   if ( $snap == 2 ) {
-    @$points = reverse(@$points);
+    @$points = reverse @$points;
   }
 
   # on large courses, since initial search is O(N-squared), step thru multiple points, then refine
@@ -9052,10 +9332,10 @@ sub snapPoints {
           if (
               roadTest(
                        $points,
-                       $ja - 1,
+                       $ja - $sign,
                        $ja,
                        $jb,
-                       $jb + 1,
+                       $jb + $sign,
                        $i,
                        $snapDistance
                       )
@@ -9296,11 +9576,11 @@ sub snapPoints {
                       abs(abs($points->[$j]->{distance} - $points->[$j1]->{distance}) - abs($points->[$i]->{distance} - $points->[$i1]->{distance}))
                      )
                     );
-            # create new point but with original segment
-            # need to figure out how to deal with annotations here
-            # for now they are excluded
+            # create new point but with original segment, and the annotations of the road it replaces
+            # (those of the start of the nearest interval)
             my $p = duplicatePoint($points->[$i]);
             $p->{segment} = $points->[$j]->{segment};
+            copyAnnotations($p, $points->[nearestInterval($points, $j1, $j2, $p)]);
 
             # keep track of what was snapped for post-processing
             $p->{snapFrom} = $points->[$i];
@@ -9329,6 +9609,7 @@ sub snapPoints {
                     );
             my $p = duplicatePoint($points->[$i]);
             $p->{segment} = $points->[$j]->{segment};
+            copyAnnotations($p, $points->[nearestInterval($points, $j2, $j1, $p)]);
 
             # keep track of what was snapped for post-processing
             $p->{snapFrom} = $points->[$i];
@@ -9481,9 +9762,8 @@ sub snapPoints {
             $side = "end";
           }
           if ((defined $p->{prev}) && (! defined $p->{prev}->{snapFrom})) {
-            next if (defined $pSnap);
+            $side = (defined $pSnap) ? "start and end" : "start";   # (a single snapped point is both)
             $pSnap = $p;
-            $side = "start";
           }
         }
 
@@ -9538,7 +9818,7 @@ sub snapPoints {
   }
 
   if ( $snap == 2 ) {
-    @$points = reverse(@$points);
+    @$points = reverse @$points;
   }
 
   deleteDerivedFields($points);
@@ -9555,7 +9835,7 @@ sub snapPoints {
 sub fixCrossings {
   my %var = @_;
   my $points    = $var{points}  // [];
-  my $crossingAngle = $var{crossingAngle} // $pi / 16;
+  my $crossingAngle = $var{crossingAngle} // 11.25;   # degrees
   my $crossingHeight = $var{crossingHeight} // 2;
   my $rCrossings = $var{rCrossings} // 6;
   my $crossingTransition = $var{crossingTransition};
@@ -9577,7 +9857,7 @@ sub fixCrossings {
   # monitor the direction and when the direction changes enough, add a point
   #
   my @simplified = (0, 1);
-  die("course lacks at least two points... quitting\n") unless (@$points > 1);
+  return $points if (@$points < 3);   # no crossings possible
   my $simplifiedAngle = $pi / 24;
   for my $i ( 2 .. $#$points ) {
     my $angle = latlngAngle($points->[$i], $points->[$simplified[-1]], $points->[$simplified[-2]]);
@@ -9606,6 +9886,10 @@ sub fixCrossings {
 
   # search for crossings on simplified route
   my @crossings;
+  my @crossingsFound;   # positions of crossings already found: overlapping search ranges can find a crossing twice
+  # end indices of the simplified segments: on a loop, the last one ends at the first point (after the last point)
+  my @simplifiedEnd = @simplified;
+  $simplifiedEnd[-1] = scalar(@$points) if ($isLoop && ($simplifiedEnd[-1] == 0));
 
   for my $j ( 1 .. $#simplified - 1 ) {
     for my $i ( 0 .. $j - 1 ) {
@@ -9615,9 +9899,9 @@ sub fixCrossings {
         # there is a crossing between simplified segments i and j
         # but the actual intersection might be from adjacent segments... so check those if the intersection was close to the edge
         my $u1 =  (($fs[0] < 0.5) && ($i > 0)) ? $simplified[$i - 1] : $simplified[$i];
-        my $u2 =  ((($fs[0] > 0.5) && ($i < $#simplified - 1)) ? $simplified[$i + 2] : $simplified[$i + 1]) - 1;
+        my $u2 =  ((($fs[0] > 0.5) && ($i < $#simplified - 1)) ? $simplifiedEnd[$i + 2] : $simplifiedEnd[$i + 1]) - 1;
         my $v1 =  (($fs[1] < 0.5) && ($j > 0)) ? $simplified[$j - 1] : $simplified[$j];
-        my $v2 =  ((($fs[1] > 0.5) && ($j < $#simplified - 1)) ? $simplified[$j + 2] : $simplified[$j + 1]) - 1;
+        my $v2 =  ((($fs[1] > 0.5) && ($j < $#simplified - 1)) ? $simplifiedEnd[$j + 2] : $simplifiedEnd[$j + 1]) - 1;
 
         # find the specific segments and positions where the crossings occur
         my $crossingsFound = 0;
@@ -9638,6 +9922,10 @@ sub fixCrossings {
               push @cNew, interpolatePoint($points->[$v], $points->[$vp1], $gs[1], $courseDistance, $isLoop);
               my $z2 = $cNew[-1]->{ele};
               my $zAvg = ($z1 + $z2) / 2;
+              # skip a crossing already found (within 1 meter on both roads)
+              next if (grep { (pointSeparation($_->[0], $cNew[0], $courseDistance, $isLoop) < 1) &&
+                              (pointSeparation($_->[1], $cNew[1], $courseDistance, $isLoop) < 1) } @crossingsFound);
+              push @crossingsFound, [ @cNew ];
 
               # adjust the altitude of the crossing points
               if (abs(latlngCrossProduct($points->[$u], $points->[$up1], $points->[$v], $points->[$vp1])) > $crossingX) {
@@ -9662,12 +9950,15 @@ sub fixCrossings {
   note("total crossings = ", scalar(@crossings), "\n");
 
   if (defined $crossingsCSV) {
-    open my $fcrossings, ">$crossingsCSV";
-    print $fcrossings  "lon,lat,ele,distance\n";
-    for my $p ( @crossings ) {
-      print $fcrossings "$p->{lon},$p->{lat},$p->{ele},$p->{distance}\n";
+    if (open my $fcrossings, ">$crossingsCSV") {
+      print $fcrossings  "lon,lat,ele,distance\n";
+      for my $p ( @crossings ) {
+        print $fcrossings "$p->{lon},$p->{lat},$p->{ele},$p->{distance}\n";
+      }
+      close $fcrossings;
+    } else {
+      warn("ERROR: cannot write crossings file $crossingsCSV: $!\n");
     }
-    close $fcrossings;
   }
 
   # crossing parameters
@@ -9707,12 +9998,15 @@ sub fixCrossings {
 
   # report simplified route
   if ( defined $simplifiedCSV ) {
-    open my $fsimplified, ">$simplifiedCSV";
-    print $fsimplified  "lon,lat\n";
-    for my $i ( 0 .. $#simplified ) {
-      print $fsimplified "$points->[$simplified[$i]]->{lon},$points->[$simplified[$i]]->{lat}\n";
+    if (open my $fsimplified, ">$simplifiedCSV") {
+      print $fsimplified  "lon,lat\n";
+      for my $i ( 0 .. $#simplified ) {
+        print $fsimplified "$points->[$simplified[$i]]->{lon},$points->[$simplified[$i]]->{lat}\n";
+      }
+      close $fsimplified;
+    } else {
+      warn("ERROR: cannot write simplified course file $simplifiedCSV: $!\n");
     }
-    close $fsimplified;
   }
 
   # interpolate points
@@ -9749,7 +10043,7 @@ sub fixCrossings {
   # width of road is 4 meters
   # flatten road for at least this distance
 
-  my $k = $pi / $dr;
+  my $k = ($dr > 0) ? $pi / $dr : 0;   # (with no transition, the cosine taper isn't used)
 
   for my $p ( @$points ) {
     my $sp = $p->{distance};
@@ -9783,7 +10077,8 @@ sub fixCrossings {
 sub applyUniformGradient {
   my %var = @_;
   my $points = $var{points} // [];
-  my $isLoop = $var{isLoop} // [];
+  return $points if (@$points < 2);   # needs a course with a length
+  my $isLoop = $var{isLoop} // 0;
   my $lambda = $var{lambda} // 0;
   my $z1     = $var{z1};
   my $z2     = $var{z2};
@@ -9794,18 +10089,23 @@ sub applyUniformGradient {
   my $courseDistance = calcCourseDistance(points=> $points, isLoop=> $isLoop) if ($isLoop);
 
   # if the altitudes are not defined, then define them
-  {
-    my $s = $start;
-    $s -= $courseDistance * floor($s / $courseDistance) if $isLoop;
+  # (on point-to-point courses, positions beyond the ends use the end points)
+  my $eleAt = sub {
+    my $s = shift;
+    if ($isLoop) {
+      $s -= $courseDistance * floor($s / $courseDistance);
+    } else {
+      return $points->[0]->{ele} if ($s <= $points->[0]->{distance});
+      return $points->[-1]->{ele} if ($s >= $points->[-1]->{distance});
+    }
     ($points, my $i) = pointAtPosition(points=> $points, isLoop=> $isLoop, distance=> $s);
-    $z1 //= $points->[$i]->{ele};
-  }
-  {
-    my $s = $end;
-    $s -= $courseDistance * floor($s / $courseDistance) if $isLoop;
-    ($points, my $i) = pointAtPosition(points=> $points, isLoop=> $isLoop, distance=> $s);
-    $z2 //= $points->[$i]->{ele};
-  }
+    return $points->[$i]->{ele};
+  };
+  # (called even if the altitudes are given: this adds points at the start and end)
+  my $zStart = $eleAt->($start);
+  my $zEnd   = $eleAt->($end);
+  $z1 //= $zStart;
+  $z2 //= $zEnd;
 
   # limit lambda for loop
   my $d = $end - $start;
@@ -9987,35 +10287,36 @@ sub transformZ {
   my $zOffset = $var{zOffset} // 0;
   my $zStart = $var{zStart};
   my $zEnd = $var{zEnd};
-  my $zShift = $var{zShift};
+  my $zShift = $var{zShift} // 0;
   my $zShiftStart = $var{zShiftStart};
   my $zShiftEnd = $var{zShiftEnd};
   my $zShiftTransition = $var{zShiftTransition};
-  my $zScale = $var{zScale};
+  my $zScale = $var{zScale} // 1;
   my $zScaleRef = $var{zScaleRef} // 0;
   my $isLoop = $var{isLoop} // 0;
   my $courseDistance;
 
   if ((defined $zStart) || (defined $zEnd)) {
     $courseDistance //= calcCourseDistance(points=> $points, isLoop=> $isLoop);
-    if ($isLoop) {
-      $zStart //= $zEnd;
-      undef $zEnd;
-    }
-    else {
-      $zStart //= $points->[0]->{ele};
-      $zEnd //= $points->[-1]->{ele};
+    # only one of them (or a loop): shift the profile.  Both on a point-to-point: also add a gradient
+    my $dz;
+    my $dSlope = 0;
+    if ((defined $zStart) && (defined $zEnd) && (! $isLoop)) {
+      $dz = $zStart - $points->[0]->{ele};
+      $dSlope = ($zEnd - $zStart + $points->[0]->{ele} - $points->[-1]->{ele}) / $courseDistance
+        if ($courseDistance > 0);
+    } elsif (defined $zStart) {
+      $dz = $zStart - $points->[0]->{ele};
+    } else {
+      $dz = $zEnd - $points->[$isLoop ? 0 : -1]->{ele};   # (on a loop the end is the start)
     }
 
-    my $dSlope = (defined $zEnd) ? ($zEnd - $zStart + $points->[0]->{ele} - $points->[-1]->{ele}) / $courseDistance : 0;
-
-    my $dz = $zStart - $points->[0]->{ele};
     for my $p ( @$points ) {
       $p->{ele} += $dz + $p->{distance} * $dSlope;
     }
   }
 
-  if ( ((defined $zShift) && ($zShift != 0)) || ((defined $zScale) && ($zScale != 1)) ) {
+  if ( ($zShift != 0) || ($zScale != 1) || ($zOffset != 0) ) {
     $courseDistance //= calcCourseDistance(points=> $points, isLoop=> $isLoop);
     # transition set to change gradient by up to 5%
     note("applying z shift = $zShift, and z scale = $zScale\n");
@@ -10436,9 +10737,10 @@ sub processUTurns {
 
   note("checking for U-turn loops...\n");
 
-  # get rid of duplicate point at end
-  my $pointPopped = pointsAreClose($points->[0], $points->[-1]);
-  pop @$points if ($pointPopped);
+  # on a loop, remove the closing point (a repeat of the first point) for now: it's put back at the end
+  my $pClosing;
+  $pClosing = pop @$points if ($isLoop && (@$points > 2) && pointsAreClose($points->[0], $points->[-1]));
+  my $nUTurns = 0;
 
   # set minimum spacing between points (algorithm doesn't like very close points)
   # $points = setMinSpacing(points=> $points, spacing=> 1);
@@ -10515,6 +10817,7 @@ sub processUTurns {
 
         my $loop = makeLoop(points=> [$points->[$iTurn], $points->[$iTurn]], direction=> $dir, radius=> $rUTurn, defaultSign=> $loopSign, segmentNames=> $segmentNames);
         push @pNew, @$loop;
+        $nUTurns ++;
         push @pNew, duplicatePoint($points->[$iTurn]); # put a copy of the turn-around point here
         # on a loop course, if the search for the next distinct point wrapped past
         # the end, every remaining point is close to the turn-around point: the
@@ -10545,11 +10848,25 @@ sub processUTurns {
              "   4: point ", $k + 1, " of ", scalar(@$points), " ($points->[$k]->{lon}, $points->[$k]->{lat})\n",
              "   directions = ", $d1 / $deg2rad, ", ", $d2 / $deg2rad, "\n");
         my $dir = averageAngles($d1, $d2);
-        my $loop = makeLoop(points=> [$points->[$i], $points->[$j]], direction=> $dir, radius=> $rUTurn, defaultSign=> $loopSign, segmentNames=> $segmentNames);
 
+        # points between i and j are within rMin of i: keep them before the turn-around loop
+        # (they may mark segment or annotation boundaries), which starts from the last of them
+        my $iLoop = $i;
+        for (my $m = ($i + 1) % @$points; $m != $j; $m = ($m + 1) % @$points) {
+          push @pNew, $points->[$m];
+          $iLoop = $m;
+        }
+        my $loop = makeLoop(points=> [$points->[$iLoop], $points->[$j]], direction=> $dir, radius=> $rUTurn, defaultSign=> $loopSign, segmentNames=> $segmentNames);
         push @pNew, @$loop;
+        $nUTurns ++;
 
-        # don't check for another U-turn too soon
+        # on a loop, if j wrapped past the end, the scan is complete
+        if ($j <= $i) {
+          $i = scalar(@$points);
+          last;
+        }
+        # continue from j, and don't check for another U-turn too soon
+        $i = $j - 1;
         $sNoCheck = $minUTurnSpacing;
       }
       $i ++;
@@ -10558,7 +10875,8 @@ sub processUTurns {
     $points = \@pNew;
   }
 
-  copyPoint($points) if ($pointPopped);
+  push @$points, $pClosing if (defined $pClosing);
+  deleteDerivedFields($points) if ($nUTurns > 0);
 
   return $points;
 }
@@ -10578,11 +10896,12 @@ sub reversePoints {
     # push old first point to the back, so it stays the first point
     push(@$points, shift @$points);
     # fix point distances
-    if ((defined (my $d0 = $points->[0]->{distance})) && (defined (my $dL = $points->[-2]->{distance}))) {
+    if ((defined (my $d0 = $points->[0]->{distance})) && (defined $points->[-2]->{distance})) {
       for my $p ( @$points[0 .. $#$points - 1] ) {
         $p->{distance} -= $d0;
       }
-      $points->[-1]->{distance} = $dL;
+      # the old first point is now at the end, after the closing interval
+      $points->[-1]->{distance} = $points->[-2]->{distance} + latlngDistance($points->[-2], $points->[-1]);
     }
   }
 
@@ -10596,8 +10915,19 @@ sub reversePoints {
     }
   }
 
-  # some fields related to direction
-  my @fields = ( "direction", "heading", "curvature" );
+  # directions are reversed (keeping the direction continuous, as in addDirectionField)
+  my $dPrev;
+  for my $p ( @$points ) {
+    if (defined $p->{direction}) {
+      $p->{direction} += $pi;
+      $p->{direction} = $dPrev + reduceAngle($p->{direction} - $dPrev) if (defined $dPrev);
+      $dPrev = $p->{direction};
+    }
+    $p->{heading} = reduceDegs($p->{heading} + 180) if (defined $p->{heading});
+  }
+
+  # turns and lane shifts change sides
+  my @fields = ( "curvature" );
   push @fields, "shift" if $negateShifts;
   for my $f ( @fields ) {
     if (exists $points->[0]->{$f}) {
@@ -10609,11 +10939,18 @@ sub reversePoints {
   }
 
   # shift annotations: annotations are at beginning of interval so after reversing shift annotation to previous point
-  my $a0 = $points->[0]->{annotations};
-  for my $i ( 0 .. $#$points - 1 ) {
-    $points->[$i]->{annotations} = $points->[$i + 1]->{annotations};
+  # (on a loop, the last point takes those of the closing interval; on a point-to-point, a copy of the previous point's)
+  if ((@$points > 1) && (grep { defined $_->{annotations} } @$points)) {
+    my $a0 = $points->[0]->{annotations};
+    for my $i ( 0 .. $#$points - 1 ) {
+      $points->[$i]->{annotations} = $points->[$i + 1]->{annotations};
+    }
+    $points->[-1]->{annotations} = $isLoop ? $a0 :
+      ((defined $points->[-2]->{annotations}) ? { %{$points->[-2]->{annotations}} } : undef);
+    for my $p ( @$points ) {
+      delete $p->{annotations} unless (defined $p->{annotations});
+    }
   }
-  $points->[-1]->{annotations} = $a0;
 
   # fix gradients
   # gradients were forward looking, but after reversal, they are backward looking and flipped
@@ -10652,9 +10989,19 @@ sub cropPoints {
 
   my $courseDistance = calcCourseDistance(points=>$points, isLoop=> $isLoop);
 
-  # reference negative numbers to end of course
-  $cropMin -= $courseDistance * floor($cropMin / $courseDistance) if (defined $cropMin);
-  $cropMax -= $courseDistance * floor($cropMax / $courseDistance) if (defined $cropMax);
+  # reference negative numbers to end of course.  On a loop, positions wrap around the course;
+  # on a point-to-point course they are limited to the course
+  if ($isLoop) {
+    $cropMin -= $courseDistance * floor($cropMin / $courseDistance) if (defined $cropMin);
+    $cropMax -= $courseDistance * floor($cropMax / $courseDistance) if (defined $cropMax);
+  } else {
+    for my $c ( $cropMin, $cropMax ) {
+      next unless (defined $c);
+      $c += $courseDistance if ($c < 0);
+      $c = 0 if ($c < 0);
+      $c = $courseDistance if ($c > $courseDistance);
+    }
+  }
 
   # if cropMin and cropMax are reversed, treat them as a delete range
   if ((defined $cropMin) && (defined $cropMax) && ($cropMax < $cropMin)) {
@@ -10665,7 +11012,7 @@ sub cropPoints {
 
   for (my $i = 0; $i < $#$deleteRange;) {
     my $r1 = $deleteRange->[$i ++];
-    my $r2 = $deleteRange->[$i ++];
+    my $r2 = $deleteRange->[$i ++] // $courseDistance;
 
     # points reversed: acts like cropMin, cropMax
     if ((! (defined $r1)) || (! (defined $r2)) || ($r2 < $r1)) {
@@ -10807,6 +11154,11 @@ sub splitPoints {
   $sp[-1] += $courseDistance * ceil(($sp[-2] - $sp[-1]) / $courseDistance)
     if ($isLoop && (@sp > 1) && ($sp[-1] < $sp[-2]));
 
+  # on a closed loop, the closing point (a repeat of the first point) is not used: splits wrap around to the first point
+  if ($isLoop && (@$points > 2) && pointsAreClose($points->[0], $points->[-1])) {
+    $points = [ @$points[0 .. $#$points - 1] ];
+  }
+
   addDistanceField(points=> $points, isLoop=> $isLoop);
 
   my @splits = ();
@@ -10817,25 +11169,36 @@ sub splitPoints {
     my $s2 = $sp[$i] + $finishZone;
     my $i1;
     my $i2;
-    if ($s1 <= $points->[0]->{distance}) {
-      $i1 = 0;
-    } else {
-      my $nLap = floor($s1 / $courseDistance);
-      ($points, $i1) = pointAtPosition(distance=> $s1 - $courseDistance * $nLap, points=> $points, isLoop=> $isLoop);
-      die("ERROR: unable to interpolate point at position $s1\n") unless (defined $i1);
-    }
-    if ($s2 >= $points->[-1]->{distance}) {
-      if ($isLoop) {
-        # if it's a loop, then wrap around
-        my $nLap = floor($s2 / $courseDistance);
-        ($points, $i2) = pointAtPosition(distance=> $s2 - $courseDistance * $nLap, points=> $points, isLoop=> $isLoop);
-        $i2 += scalar(@$points) * $nLap;
-      } else {
-        $i2 = $#$points;
+    if ($isLoop) {
+      # positions may be on later laps: find the point at each position within the lap, starting with the
+      # earlier one in the lap (interpolating a point changes the index of later points), then add the laps
+      my %lap;
+      my %index;
+      for my $k ( 1, 2 ) {
+        my $s = ($k == 1) ? $s1 : $s2;
+        $lap{$k} = floor($s / $courseDistance);
+        $index{$k} = $s - $courseDistance * $lap{$k};   # position within the lap, for now
       }
+      for my $k ( sort { $index{$a} <=> $index{$b} } (1, 2) ) {
+        my ($pNew, $j) = pointAtPosition(distance=> $index{$k}, points=> $points, isLoop=> $isLoop);
+        die("ERROR: unable to interpolate point at position ", (($k == 1) ? $s1 : $s2), "\n") unless (defined $j);
+        ($points, $index{$k}) = ($pNew, $j);
+      }
+      $i1 = $index{1} + scalar(@$points) * $lap{1};
+      $i2 = $index{2} + scalar(@$points) * $lap{2};
     } else {
-      ($points, $i2) = pointAtPosition(distance=> $s2, points=> $points, isLoop=> $isLoop);
-      die("ERROR: unable to interpolate point at position $s1\n") unless (defined $i2);
+      if ($s1 <= $points->[0]->{distance}) {
+        $i1 = 0;
+      } else {
+        ($points, $i1) = pointAtPosition(distance=> $s1, points=> $points, isLoop=> $isLoop);
+        die("ERROR: unable to interpolate point at position $s1\n") unless (defined $i1);
+      }
+      if ($s2 >= $points->[-1]->{distance}) {
+        $i2 = $#$points;
+      } else {
+        ($points, $i2) = pointAtPosition(distance=> $s2, points=> $points, isLoop=> $isLoop);
+        die("ERROR: unable to interpolate point at position $s2\n") unless (defined $i2);
+      }
     }
 
     # accumulate points... may wrap around
@@ -10952,7 +11315,7 @@ sub splicePoints {
         }
         if ((! defined $l) || ($l > -0.1)) {
           $iClosest2 = $i
-            if ((! defined $iClosest2) || ($ds2[$i] < $ds1[$iClosest2]));
+            if ((! defined $iClosest2) || ($ds2[$i] < $ds2[$iClosest2]));
           push @i2s, $i;
         }
       }
@@ -10962,8 +11325,8 @@ sub splicePoints {
   $i2 = $iClosest2;             # initial guess
   # if no candidates, bail
   if ((@i1s == 0) || (@i2s == 0)) {
-    warn("WARNING: splice of file failed to find matching interval\n");
-    exit(1);
+    warn("WARNING: splice of file failed to find matching interval: skipping it\n");
+    return $points;
   }
 
   # annotations should match
@@ -11003,11 +11366,11 @@ sub splicePoints {
 
   # make sure splice points aren't too close (10 cm)
   $i1 = (($i1 - 1) % @$points) while (($ds1[$i1] < 0.01) && ($isLoop || ($i1 > 0)) && (($i1 - 1) % @$points != $i2));
-  $i2 = (($i2 + 1) % @$points) while (($ds2[$i2] < 0.01) && ($isLoop || ($i2 < $#$points)) && (($i2 + 1) % @$points != $i2));
+  $i2 = (($i2 + 1) % @$points) while (($ds2[$i2] < 0.01) && ($isLoop || ($i2 < $#$points)) && (($i2 + 1) % @$points != $i1));
 
   if ((! $isLoop) && ($i2 <= $i1)) {
-    warn("WARNING: splice of file failed to find matching points in forward direction.\n");
-    next;
+    warn("WARNING: splice of file failed to find matching points in forward direction: skipping it\n");
+    return $points;
   }
 
   # splice in the points
@@ -11016,7 +11379,8 @@ sub splicePoints {
     note("splicing file between points $i1 and $i2\n");
     @pNew = @$points[0 .. $i1];
     push @pNew, @$points2;
-    push @pNew, @$points[$i2 .. $#$points];
+    # (if i2 == i1, that point is already in the list: add a copy)
+    push @pNew, (($i2 == $i1) ? duplicatePoint($points->[$i2]) : $points->[$i2]), @$points[$i2 + 1 .. $#$points];
   } else {
     # wrap around: find new S/F point (closest to old S/F point)
     note("splicing file between points $i1 and $i2 (wrap around)\n");
@@ -11037,7 +11401,30 @@ sub splicePoints {
   }
   note("points before splicing = ", scalar(@$points) . "\n");
   note("points after splicing = ", scalar(@pNew) . "\n");
+  deleteDerivedFields(\@pNew);
+  return \@pNew;
+}
+
+#
+# repeatRoute: create replicates of route, for multi-lap routes
+#
+
+sub repeatRoute {
+  my %var = @_;
+  my $points   = $var{points} // [];
+  my $r = $var{repeats} // 0;
+  return $points unless ($r > 0);
+  deleteField2(points=> $points, field=> "distance");
+  my $pPopped = pop(@$points) if (pointsAreClose($points->[0], $points->[-1]));
+  my @pNew = @$points;
+  for my $i ( 1 .. $r ) {
+    for my $p ( @$points ) {
+      push @pNew, duplicatePoint($p);
+    }
+  }
+  push @pNew, $pPopped if (defined $pPopped);
   $points = \@pNew;
+  return \@pNew;
 }
 
 #
@@ -11050,10 +11437,8 @@ sub circuitFromPosition {
   my $points   = $var{points}   // [];
   my $position = $var{position} // 0;
   my $isLoop   = $var{isLoop} // 0;
-  my $circuits = $var{circuits} // 0;
-  $circuits = int($circuits);
-  my $repeats  = $var{repeats} // 1;
-  $repeats = int($repeats);
+  my $circuits = int($var{circuits} // 0);
+  my $repeats  = int($var{repeats} // 1);
 
   if ($repeats <= 0) {
     warn("CircuitFromPosition called with non-positive repeats -- ignoring option.\n");
@@ -11067,7 +11452,7 @@ sub circuitFromPosition {
 
   # search ahead for next point close to this point
   # search on intervals
-  my $endIndex = ($isLoop) ? $startIndex : $#$points;  # quit searching at this point
+  my $endIndex = ($isLoop) ? ($startIndex - 1) % @$points : $#$points;  # quit searching at this point
 
   my $p0 = $points->[$startIndex];  # start point
 
@@ -11099,6 +11484,19 @@ sub circuitFromPosition {
         # circuit goes from startIndex to endIUndex inclusive
         my $endIndex = ($index + 1) % @$points;
         my @pNew;
+        if ($endIndex < $startIndex) {
+          # on a loop, the circuit wraps across the start/finish, so the course already
+          # rides it once (split at the start/finish): keep the course, inserting the
+          # additional circuits where the circuit starts
+          my @circuit = map { $_ % @$points } ($startIndex .. $endIndex + @$points - 1);
+          push @pNew, @$points[0 .. $startIndex - 1];
+          for my $c ( 2 .. $circuits ) {
+            push @pNew, map { duplicatePoint($points->[$_]) } @circuit;
+          }
+          push @pNew, @$points[$startIndex .. $#$points];
+          deleteDerivedFields(\@pNew);
+          return \@pNew;
+        }
         push @pNew, @$points[0 .. $startIndex - 1] if ($endIndex > $startIndex);  # add points at start if not part of circuit
         for my $c ( 1 .. $circuits ) {
           for (my $j = $startIndex; $j != $endIndex; $j = ($j + 1) % @$points) {
@@ -11118,9 +11516,13 @@ sub circuitFromPosition {
     }
   }
 
-  # nothing found: return original points
-  warn("warning: no circuit found at position $position with $repeats point crossing", ($repeats > 1) ? "s" : "", ".\n");
-  return $points;
+  # nothing found: return original points, or repeat entire circuit if it's a loop
+  if ($isLoop) {
+    return repeatRoute(points=> $points, repeats=> $circuits - 1);
+  } else {
+    warn("warning: no circuit found at position $position with $repeats point crossing", ($repeats > 1) ? "s" : "", ".\n");
+    return $points;
+  }
 }
 
 #
@@ -11135,7 +11537,7 @@ sub shiftCircuit {
   my $lastPoint = $copyPoint ? $#$points - 1 : $#$points;
   my @pNew = @$points[$startIndex .. $lastPoint];
   push @pNew, @$points[0 .. $startIndex - 1];
-  push @pNew, \%{$pNew[0]} if $copyPoint;
+  push @pNew, duplicatePoint($pNew[0]) if $copyPoint;
 
   return \@pNew;
 }
@@ -11160,13 +11562,14 @@ sub addCircuits {
   my $finishCircuitDistance = $var{finishCircuitDistance};
 
   # startCircuits and finishCircuits without distance map to circuitsToPosition and circuitsFromPosition
+  # (circuits added, so the circuit is ridden one more time than that in total)
   if ($startCircuits > 0 && (! defined $startCircuitDistance)) {
-    push @$circuitFromPosition, 0, $startCircuits, 1;
+    push @$circuitFromPosition, 0, $startCircuits + 1, 1;
     $startCircuits = 0;
   }
 
   if ($finishCircuits > 0 && (! defined $finishCircuitDistance)) {
-    push @$circuitToPosition, 0, $finishCircuits, 1;
+    push @$circuitToPosition, 0, $finishCircuits + 1, 1;
     $finishCircuits = 0;
   }
 
@@ -11216,7 +11619,7 @@ sub addCircuits {
     if (@circuitPoints) {
       my @pNew;
       for my $i (1 .. $startCircuits) {
-        push @pNew, @circuitPoints;
+        push @pNew, map { duplicatePoint($_) } @circuitPoints;   # separate points for each lap
         note("adding circuit point...\n");
         $circuitsAdded ++;
       }
@@ -11237,7 +11640,7 @@ sub addCircuits {
     }
     if (@circuitPoints) {
       for my $i (1 .. $finishCircuits) {
-        push @$points, @circuitPoints;
+        push @$points, map { duplicatePoint($_) } @circuitPoints;   # separate points for each lap
         $circuitsAdded ++;
       }
     }
@@ -11379,10 +11782,12 @@ sub calcQualityScore {
   my $s2sum = 0;
   my $maxGradient;
   my $maxAngle;
+  my $minGap;
   for my $i ( 0 .. $#$points ) {
     last if ((! $isLoop) && ($i == $#$points));
     # distance, altitude change to next point
     my $ds = latlngDistance($points->[$i], $points->[($i + 1) % @$points]);
+    $minGap = $ds if (! defined $minGap or $minGap > $ds);
     next if ($ds < 0.01);
     $courseDistance += $ds;
     my $j = ($i + 1) % @$points;
@@ -11443,7 +11848,7 @@ sub calcQualityScore {
 
   my $score = $scoreZ + $scoreD;
 
-  return ($score, $scoreD, $scoreZ, $maxGradient, $maxAngle);
+  return ($score, $scoreD, $scoreZ, $maxGradient, $maxAngle, $minGap);
 }
 
 #
@@ -11739,7 +12144,7 @@ sub addAutoSegments {
 
     $nS ++ while ($segmentDefined->{$nS});
     $segmentDefined->{$nS} ++;
-    $segmentName->{$nS} = (defined $names->[$nc]) ? $names->[$nc] : ( (@climbs > 1) ? ("GPM " . ($nc + 1)) : "GPM" );
+    $segmentName->{$nS} = (defined $names->[$nc]) ? $names->[$nc] : ( (@climbs > 1) ? ("climb " . ($nc + 1)) : "climb" );
 
     # if the climb limits are at point pairs, move each to the appropriate point
     $climb->[0] ++ while ( ($climb->[0] < $climb->[1]) && ($points->[$climb->[0] + 1]->{distance} < $points->[$climb->[0]]->{distance} + 0.05) );
@@ -11796,9 +12201,8 @@ sub addAutoSegments {
 
 #
 # createNamedSegments
-# add named segments for RGT.  Since RGT no longer exists, this is clearly a placeholder
-# until Biketerra or TPV develops a timed segment mechanism.  This code will likely
-# be removed in the future
+# this is modified from the original RGT convention that named segments could
+# not abut.  The named extension syntax is a relic of RGT.
 #
 
 sub createNamedSegments {
@@ -11818,43 +12222,76 @@ sub createNamedSegments {
     my $s = $segment;
     chomp($s);
 
-    my ($start, $end, $name) = split(",", $s);
+    my ($start, $end, $name) = split(",", $s, 3);   # a name may contain commas
+    $name //= "";
     for my $a ($start, $end, $name) {
+      next unless (defined $a);
       $a =~ s/^\s*(.*?)\s*$/$1/;
     }
     if ((! defined $start) || ($start eq "") || ($start eq "start")) {
       $start = 0;
     }
-    if ((! defined $end) || ($end eq "") || ($end eq "end")) {
-      $end = $points->[-1]->{distance};
+    # "end" (or no end): on a loop, the end of the course, including the closing interval
+    my $toEnd = ((! defined $end) || ($end eq "") || ($end eq "end"));
+    $end = $points->[-1]->{distance} if ($toEnd);
+    note("defining segment \"$name\" from $start meters to ", ($toEnd ? "the end" : "$end meters"), " ...\n");
+    # on a loop, positions are reduced to the course (a position past the end continues from the start)
+    if ($isLoop) {
+      my $cd = calcCourseDistance(points=> $points, isLoop=> $isLoop);
+      if ($cd > 0) {
+        $start -= $cd * floor($start / $cd);
+        $end -= $cd * floor($end / $cd) unless ($toEnd);
+      }
     }
-    note("defining segment \"$name\" from $start meters to $end meters ...\n");
+    my $wraps = ($isLoop && (! $toEnd) && ($start > $end));
+    if ( ($start > $end) && (! $isLoop) ) {
+      warn("ERROR: segment \"$name\" starts ($start m) after it ends ($end m): only a segment on a loop can wrap around the start/finish.\n");
+      return undef;
+    }
+    # find (or interpolate) the earlier point in the list first: interpolating a point
+    # changes the index of later points
     my ($pStart, $pEnd);
-    ($points, $pStart) = pointAtPosition(distance=> $start, points=> $points, isLoop=> $isLoop);
-    unless (defined $pStart) {
-      warn("ERROR: unable to find the segment start point at position $start.\n");
-      return undef;
-    }
-    ($points, $pEnd) = pointAtPosition(distance=> $end, points=> $points, isLoop=> $isLoop);
-    unless (defined $pEnd) {
-      warn("ERROR: unable to find the segment end point at position $end.\n");
-      return undef;
+    for my $which ( $wraps ? ("end", "start") : ("start", "end") ) {
+      if ( ($which eq "end") && $toEnd ) {
+        $pEnd = $#$points;
+        next;
+      }
+      my $s = ($which eq "start") ? $start : $end;
+      my ($pts, $i) = pointAtPosition(distance=> $s, points=> $points, isLoop=> $isLoop);
+      unless (defined $i) {
+        warn("ERROR: unable to find the segment $which point at position $s.\n");
+        return undef;
+      }
+      $points = $pts;
+      if ($which eq "start") {
+        $pStart = $i;
+      } else {
+        $pEnd = $i;
+      }
     }
 
     # find a segment number
     my $nS = 1;
     $nS ++ while ($segmentDefined->{$nS});
     my @pNew = ();
-    for my $i ( 0 .. $pStart ) {
-      push @pNew, $points->[$i];
-    }
-    for my $i ( $pStart .. $pEnd ) {
-      my $p = duplicatePoint($points->[$i]);
+    my $named = sub {   # a copy of point i on the named segment
+      my $p = duplicatePoint($points->[$_[0]]);
       $p->{segment} = $nS;
-      push @pNew, $p;
-    }
-    for my $i ( $pEnd .. $#$points ) {
-      push @pNew, $points->[$i];
+      return $p;
+    };
+    # code used to use boundary points.  Now we avoid duplicate points
+    if (! $wraps) {
+      push @pNew, @$points[0 .. $pStart - 1] if ($pStart > 0);
+      # the segment includes the last point if it ends at the end of the course, or at the last point of a point-to-point course
+      my $iLast = ($toEnd || ((! $isLoop) && ($pEnd == $#$points))) ? $#$points : $pEnd - 1;
+      push @pNew, map { $named->($_) } ($pStart .. $iLast);
+      push @pNew, @$points[$iLast + 1 .. $#$points];
+    } else {
+      # the segment wraps around the start/finish: it is the course from the start to pEnd,
+      # and from pStart to the end (including the closing interval)
+      push @pNew, map { $named->($_) } (0 .. $pEnd - 1) if ($pEnd > 0);
+      push @pNew, @$points[$pEnd .. $pStart - 1];
+      push @pNew, map { $named->($_) } ($pStart .. $#$points);
     }
     $points = \@pNew;
     $segmentName->{$nS} = $name;
@@ -11889,7 +12326,7 @@ sub findCorners {
   my $pLast = pop(@$points) if ($isLoop and pointsAreClose($points->[0], $points->[-1]));
 
   unless (defined $points->[0]->{smoothedCurvature}) {
-    addCurvatureField(points=> $points, sigma=> $cornerSmoothing, isLoop=> $isLoop);
+    addCurvatureField(points=> $points, sigma=> $sigma, isLoop=> $isLoop, maxLength=> 10);
     copyField(points=> $points, field=> "curvature", newField=> "smoothedCurvature");
     deleteField(points=> $points, field=> "curvature");
   }
@@ -11932,10 +12369,11 @@ sub findCorners {
     }
   }
   push @corners, $iCorner if (defined $iCorner);
-  if (@corners && $isLoop && $startOnCorner && $endOnCorner) {
-    # merge first and last corner
-    my $c1 = $points->[0]->{smoothedCurvature};
-    my $c2 = $points->[-1]->{smoothedCurvature};
+  # on a loop, a corner across the start/finish was found as two corners: keep the sharper one
+  if ((@corners > 1) && $isLoop && $startOnCorner && $endOnCorner &&
+      (($points->[0]->{smoothedCurvature} <=> 0) == ($points->[-1]->{smoothedCurvature} <=> 0))) {
+    my $c1 = abs($points->[$corners[0]]->{smoothedCurvature});
+    my $c2 = abs($points->[$corners[-1]]->{smoothedCurvature});
     if ($c1 > $c2) {
       pop @corners;
     } else {
@@ -12229,97 +12667,70 @@ sub isAnnotationBoundary {
 sub mapAnnotations {
   my ($points1, $points2) = @_;
   return $points2
-    unless (defined $points1->[0]->{annotations});
-  my $distanceAdded1 = 0;
-  my $distanceAdded2 = 0;
-  unless (defined $points1->[0]->{distance}) {
-    addDistanceField(points=> $points1);
-    $distanceAdded1 = 1;
-  }
-  unless (defined $points2->[0]->{distance}) {
-    addDistanceField(points=> $points2);
-    $distanceAdded2 = 1;
-  }
+    unless ((defined $points1->[0]->{annotations}) && (@$points2));
+  # a copy of a point's annotations (not shared between points)
+  my $copyOf = sub { my $a = shift; return (defined $a) ? { %$a } : {}; };
 
   # if there's only one point in original set, then just use that
   if (@$points1 < 2) {
-    for my $p ( @$points2 ) {
-      $p->{annotations} = $points1->[0]->{annotations};
-    }
+    $_->{annotations} = $copyOf->($points1->[0]->{annotations}) for (@$points2);
     return $points2;
   }
 
-  my $d1 = $points1->[-1]->{distance} - $points1->[0]->{distance};
-  my $d2 = $points2->[-1]->{distance} - $points2->[0]->{distance};
+  my @s1 = pointPositions($points1);
+  my @s2 = pointPositions($points2);
+  my ($d1, $d2) = ($s1[-1], $s2[-1]);
 
+  # fractional position of each point in the first set
+  my @f1s = ($d1 > 0) ? (map { $_ / $d1 } @s1) : (map { $_ / $#$points1 } 0 .. $#$points1);
 
-  # if either distance is zero, create face distance
-  my @f1s = ();
-  if ($d1 > 0) {
-    for my $p ( @$points1 ) {
-      push @f1s, ($p->{distance} - $points1->[0]->{distance}) / $d1;
-    }
-  } else {
-    for my $i ( 0 .. $#$points1 ) {
-      push @f1s, $i / $#$points1;
-    }
-  }
-
-  if ($d1 > 0 and $d2 > 0) {
-    # $i .. $j - 1 and $i1 .. $j2 - 1 mark an interval
+  my @p2 = @$points2;
+  if (($d1 > 0) && ($d2 > 0)) {
+    # $i .. $j - 1 in the second set gets the annotations of point $i1 of the first set
     my $i = 0;
     my $i1 = 0;
-    my $j;
 
     # look for annotation boundaries in set 1, and place a point in set 2
     for my $j1 ( 1 .. $#$points1 - 1 ) {
-      # check if this point marks the start of a new annotation interval
-      if ( isAnnotationBoundary($points1->[$i1], $points1->[$j1]) ) {
-        # find the position of the associated point in points2
-        my $s2 = $f1s[$j1] * $d1 + $points2->[0]->{distance};
-        # add a point to this position to precisely place the annotation boundary: this may change the point set
-        # close value is set for fairly loose margin
-        ($points2, $j) = pointAtPosition(points=> $points2, distance=> $s2, close=> 1);
+      next unless ( isAnnotationBoundary($points1->[$i1], $points1->[$j1]) );
 
-        # set the annotation for all points from the first unset point to the point before this one
-        for my $k ( $i .. $j - 1 ) {
-          $points2->[$k]->{annotations} = { %{$points1->[$i1]->{annotations}} };
-        }
-        # start the next annotation set at the interpolated point
-        $i = $j;
-        $i1 = $j1;
+      # the point at the boundary position in set 2: an existing point within 0.1 m, else interpolated
+      my $s = $f1s[$j1] * $d2;
+      my $k = $i;
+      $k ++ while (($k < $#p2 - 1) && ($s2[$k + 1] <= $s));
+      my $j;
+      if (abs($s2[$k] - $s) < 0.1) {
+        $j = $k;
+      } elsif (abs($s2[$k + 1] - $s) < 0.1) {
+        $j = $k + 1;
+      } else {
+        my $f = ($s - $s2[$k]) / ($s2[$k + 1] - $s2[$k]);
+        splice @p2, $k + 1, 0, interpolatePoint($p2[$k], $p2[$k + 1], $f);
+        splice @s2, $k + 1, 0, $s;
+        $j = $k + 1;
       }
+
+      # set the annotation for all points from the first unset point to the point before this one
+      $p2[$_]->{annotations} = $copyOf->($points1->[$i1]->{annotations}) for ($i .. $j - 1);
+      # start the next annotation set at this point
+      $i = $j;
+      $i1 = $j1;
     }
 
-    # fill in rest of points
-    for my $k ( $i .. $#$points2 - 1 ) {
-      $points2->[$k]->{annotations} = { %{$points1->[$i1]->{annotations}} };
-      # last points always match
-      $points2->[-1]->{annotations} = $points1->[-1]->{annotations};
-    }
+    # fill in rest of points; last points always match
+    $p2[$_]->{annotations} = $copyOf->($points1->[$i1]->{annotations}) for ($i .. $#p2 - 1);
+    $p2[-1]->{annotations} = $copyOf->($points1->[-1]->{annotations});
   } else {
-    my @f2s = ();
-    if ($d2 > 0) {
-      for my $p ( @$points2 ) {
-        push @f2s, ($p->{distance} - $points2->[0]->{distance}) / $d2;
-      }
-    } else {
-      for my $i ( 0 .. $#$points2 ) {
-        push @f2s, $i / $#$points2;
-      }
-    }
-
-    # for each point2, find the point1 closest to the point 1
+    # for each point2, find the point1 closest in fractional position
+    my @f2s = ($d2 > 0) ? (map { $_ / $d2 } @s2) : (map { ($#p2 > 0) ? $_ / $#p2 : 0 } 0 .. $#p2);
     my $j = 0;
-    for my $i ( 0 .. $#$points2 ) {
+    for my $i ( 0 .. $#p2 ) {
       $j ++ while ( ($j < $#f1s) && (abs($f1s[$j + 1] - $f2s[$i]) < abs($f1s[$j] - $f2s[$i])) );
-      $points2->[$i]->{annotations} = $points1->[$j]->{annotations};
+      $p2[$i]->{annotations} = $copyOf->($points1->[$j]->{annotations});
     }
   }
 
-  deleteField(points=> $points1, field=> "distance") if ($distanceAdded1);
-  deleteField(points=> $points2, field=> "distance") if ($distanceAdded2);
-  return $points2;
+  return \@p2;
 }
 __END__
 =pod
@@ -12334,7 +12745,7 @@ B<C<processGPX>> [options] <input files>
 
 =head1 VERSION
 
-0.78
+0.79
 
 =head1 DESCRIPTION
 
@@ -12462,15 +12873,16 @@ for example with the "cpan" command-line tool:
  Date::Parse  : for parsing time, with the -startTime option
  Pod::Usage   : for the -help option
 
-For processing Biketerra routes or GPX files directly you need:
+To download files from the web, you need:
 
  HTTP::Tiny   : used for downloading data from the web.
 
-and for JSON files you need:
+For JSON files you need:
 
  JSON         : used for parsing JSON-formatted files.
 
-and for reading or writing CSV files you need:
+and for reading or writing CSV files you need (this may need to be
+installed):
 
  Text::CSV    : generic CSV file reader
 
@@ -12561,13 +12973,19 @@ name.
 You can change this with the C<-out> or C<-o> option.  This name can
 be used to change the format of the output.  A "C<.gpx>" suffix is
 generally assumed to be a GPX file, a "C<.csv>" suffix assumed to be a
-CSV file, and a "C<.BTJSON>" suffix a Biketerra JSON file.
+CSV file, and a "C<.BTJSON>" suffix a Biketerra JSON file.  "C<.json>"
+is assumed to be a JSON file, which will be processed appropriately if
+the type can be determined.
 
 Since you probably don't want a "C<.BTJSON>" suffix (C<.json> is
-conventional for the JSON format), you can also use a prefix.  So if
+conventional for the JSON format), you can also use a prefix. So if
 you want to save a file to "C<route.json>" you can use "C<-o
 BTJSON:route.json>".  There are also prefixes "C<CSV:>" for CSV files
-and "C<GPX:>" for GPX files, although GPX is the default.
+and "C<GPX:>" for GPX files, although GPX is the default.  If the
+input is a Biketerra JSON file, then the suffix "C<.json>" on the
+output is assumed to also be a Biketerra file.  It is expected future
+versions will support C<.json> files for other programs, so it
+would be an error to assume all such files are Biketerra.
 
 Standard output can be specified with "-o C<->".  This will be GPX
 format.  It can be modified either with a prefix or a command-line
@@ -12582,7 +13000,7 @@ just want to see the quality scores, you can use "C<-noSave>".
 If you do not specify an output destination then a default output
 filename will be used, which is with "C<_processed>" appended to the
 filename preceding any suffix.  If you specify multiple input files
-then this is the only option: specifying "C<-output>" or "C<-o>" will
+then this is the only option: specifying "C<-out>" or "C<-o>" will
 generate an error.
 
 
@@ -13007,8 +13425,8 @@ program other than GPXMagic.
 =item B<C<-autoSmoothG>> <scale factor>
 
 This invokes gradient autosmoothing selectively along the course,
-using a similar syntax to C<-autoSmooth> and C<-autoSmoothZ>.  For
-details on gradient smoothing, see the C<-smoothG> option.
+using a similar syntax to C<-autoSmoothZ>.  For details on gradient
+smoothing, see the C<-smoothG> option.
 
 This tends to result in a smoother gradient than C<-autoSmoothZ>, but
 may result in more elevation deviation.
@@ -13152,7 +13570,7 @@ center portion of the curve.
 The circular arc is fit between points starting at C<-circleStart> and
 ending at C<-circleEnd> from the start.  If the C<-loop> option is
 used, the start may come after the end in which case it wraps around.
-The circular arc is generated after point interpolation but before
+The circular arc is generated before point interpolation and smoothing
 smoothing.
 
 If you want to generate multiple circular arcs (for example, the Polo
@@ -13249,7 +13667,7 @@ C<-minCornerCropDegs> and C<-maxCornerCropDegs>, then points are
 placed before and after the corner and the corner point itself is
 deleted.  The cropped corner is then rounded with a circular
 arc. Corner cropping allows for a reduction in smoothing and avoids
-C<-minAngle> causing corners to bow outward.  This is only done if the
+C<-minRadius> causing corners to bow outward.  This is only done if the
 straight segments before and after the corner have sufficient length
 for the interpolated points to be placed.
 
@@ -13407,7 +13825,8 @@ that.  This could cause issues if you additionally have
 position-dependent surface types in that JSON file.
 
 As of this writing, surface options are "C<asphalt>", "C<rough>",
-"C<cement>", "C<dirt>", and "C<singletrack>".
+"C<concrete>", "C<dirt>", "C<singletrack>", "C<cobbles>", and
+"C<gravel>".
 
 =item B<C<-deleteRange>> <meters> <meters> ...
 
@@ -13476,18 +13895,19 @@ This is a simultaneous specification of both C<-prepend> and C<-append>.
 
 =item B<C<-extendBack>> <meters>
 
-This option creates a turn-around loop at the end of a point-to-point
-route and then truncates it so the extension in length is the specified
-number of meters.  So, for example, C<-extendBack 200> will result in a route
-200 meters longer, where the additional length is provided by a turn-around loop,
-then added distance as needed backtracking along the main route.
+For non-loop routes, this option creates a turn-around loop at the end
+of a point-to-point route and then truncates it so the extension in
+length is the specified number of meters.  So, for example,
+C<-extendBack 200> will result in a route 200 meters longer, where the
+additional length is provided by a turn-around loop, then added
+distance as needed backtracking along the main route.
 
 This option was added for RGT, which used the final 140 meters of a
 point-to-point route as a zone for riders to group after the finish.
 It will likely generate undesirable results with Biketerra.  It is
 thus considered deprecated.
 
-This disables C<-loop> or C<-lap>: it's meaningless with a lap course.
+It does nothing with loop courses.
 
 =item B<C<-finishCircuitDistance>> <meters>
 
@@ -13666,7 +14086,7 @@ likely needed.
 
 Specifies that GPXZ elevations will be applied to points.  This step
 is done very early, before any other processing.  So if you, for
-example, apply smoothing or use C<-join> or C<-split> or C<-crop> then
+example, apply smoothing or use C<-join> or C<-splitAt> or C<-crop> then
 the elevation lookup will be done before any of these operations.
 Additionally, all point smoothing, curve fitting, etc, will happen
 after elevation substitution.
@@ -13817,10 +14237,6 @@ lane shift never reduces the radius of corners excessively.
 
 This is an alias for C<-shiftEnd>.
 
-=item B<C<-laneShiftSF>> <meters>
-
-This is an alias for C<-shiftSF>.
-
 =item B<C<-laneShiftStart>> <meters>
 
 This is an alias for C<-shiftStart>.
@@ -13889,7 +14305,7 @@ by Biketerra, which uses splines to interpolate between points.
 Splines can bow out if the spacing ratio between points is too large.
 So a value of 2 or 3, for example, will reduce this effect.  The
 number should be at least 1 if you want to set a value.  Setting it to
-0 will do no adjustments.  It is set to 8 by C<-auto> so set to 0 if you
+0 will do no adjustments.  It is set to 3 by C<-auto> so set to 0 if you
 want to use C<-auto> but don't want this.
 
 =item B<C<-minCornerCropAngle>> <degrees>
@@ -13903,20 +14319,17 @@ The minimum angle at which corner cropping should be done, for example
 
 The code will calculate an effective radius of turns, and if this is
 less than this value, it will shift the road to increase the radius.
-This is done prior to C<-laneShift>, which may thus result in tighter
-turns. So if there is a tight switchback, for example, then applying
-this option will tend to shift the road outward, increasing the turn
-radius.  There is a transition for this lane shift, so for tight
-S-turns, alternating left and right, or in very tight switchbacks,
-where the road snakes up a hill, results may be unsatisfactory.  It
-works best with an isolated corner.
+It may interact in undesirable ways with other options, like C<-laneShift>.
+Also for tight S-turns, the radius may remain tighter than specified,
+since it is unable to resolve individual corners with the algorithm.
 
 It generally helps to add C<-cornerCrop> with a number at least equal
 to the minimum radius to avoid corners extending outward.  Also it is
 beneficial to combine C<-minRadius> with some position smoothing (for
 example, with the C<smoothing> option).
 
-If C<-selectiveMinRadius> is also specified, it takes priority.
+If C<-selectiveMinRadius> is also specified, the maximum of the
+two is used.
 
 =item B<C<-minRadiusEnd>> <meters>
 
@@ -13942,7 +14355,7 @@ region.
 
 =item B<C<-minRefine>> <meters>
 
-This sets a minimum point spacing for C<-setMaxRefinementRatio>.  If
+This sets a minimum point spacing for C<-maxRefinementRatio>.  If
 points are spaced extremely close, and if the max refinement ratio is
 close to 1, then that fine spacing could result in an excessively
 small spacing of points along an extended interval.  This value sets a
@@ -14155,12 +14568,9 @@ Number of copies of the route to append to the end of the course.
 This should naturally be applied to a route which is a lappable
 course.  Normally lappable courses are modeled with only a single lap,
 but there are several reasons one might want to artificially create
-multiple laps by repeating the lap.  One might be if one is going to
-add a lead-in or finishing leg to the course, for example with the
-C<-join> option, which would be applied after this command is
-executed.  But in most cases multi-lap races are better modeled by
-specifying the number of laps at event creation and using a route
-which covers only one of the laps.
+multiple laps by repeating the lap.  In most cases multi-lap races are
+better modeled by specifying the number of laps at event creation and
+using a route which covers only one of the laps.
 
 =item B<C<-repeatedLaps>> <count>
 
@@ -14270,27 +14680,19 @@ Define one or more non-overlapping named segments for the route.
 These are defined immediately before the C<-shiftSF> option is
 applied.
 
-Segments are specified with groups of 3 options separated by comma: a
-first coordinate specifying the starting distance in meters or
-"C<start>", a second coordinate specifying the ending distance in
-meters or "C<end>", and a name.  The starting coordinate can instead be
-"C<start>" to begin at the course start, and the ending coordinate can
-instead be "C<end>" to end at the course end.  It is not recommended
-to use "C<start>" or "C<end>" with a loop course, since for loops, the
-course will not start or finish at the GPX end.
+Segments are specified with groups of 3 options.  Groups are separated
+by semicolons, while values within a group are separated by commas.
 
-RGT required that segments start a sufficient distance from the
-beginning of the route, and end a sufficient distance from the end of
-the route, and also be separated by a sufficient distance.  However,
-this code only checks that they not overlap.  There is no way to
-define segments which overlap the S/F of a lapped course.
+The first coordinate specifies the starting distance in meters or
+"C<start>".  The second coordinate specifies the ending distance in
+meters or "C<end>". The third element is a name.
 
-Segments already defined in the GPX file, for example from GPXMagic
-or previous runs of this code, are honored, and so new segments may
-not overlap previously defined segments.  Points are interpolated to
-get an essentially exact match to the specified coordinates.  Consider
-the C<-stripSegments> option to merge segments from the input file if
-the input file has multiple segments and you wish to replace them.
+Segments already defined in the GPX file, for example from GPXMagic or
+previous runs of this code, are honored, and so new segments may not
+overlap previously defined segments.  Points are interpolated to get
+an essentially exact match to the specified coordinates.  Consider the
+C<-stripSegments> option to merge segments from the input file if the
+input file has multiple segments and you wish to replace them.
 
 If you want multiple named segments, then split them with semicolons
 (";"), so for example:
@@ -14301,9 +14703,14 @@ In many cases, the C<-autoSegments> option is a better option, since
 this will automatically find segments by searching for climbs within a
 track.
 
-This command is RGT-specific.  Since RGT no longer exists it thus
-serves no purpose.  It will be revised if and when another program
-is identified which develops similar functionality.
+The named segment extension is from RGT Cycling, which no longer
+exists.  It is retained only in case another program wishes
+to adopt the same convention, but it may be modified or removed
+in a future release.
+
+=item B<C<-segments>> <start>,<end>,<name>; ...
+
+Alternate specification of C<-segment>.
 
 =item B<C<-selectiveGPXZ>> <meters> ...
 
@@ -14488,13 +14895,14 @@ for details, except this marks the start of the lane shift zone.
 
 The C<-laneShift> option still needs to be specified.
 
-=item B<C<-shiftTransition>> <factor>
+=item B<C<-shiftTransition>> <meters>
 
 If you specify C<-shiftStart> and/or C<-shiftEnd>, then a transition
 will be applied at the boundaries.  By default a reasonable transition
 length is calculated to avoid excessive gradient perturbations.
-However, you can specify this multiplier which will increase the
-transition length if greater than 1, or reduce it if less than 1.
+However, you can specify this value which will be adjusted based
+on the shift.  The default is 10, so specify a larger number to incease the
+transition length and make smoother transitions.
 
 =item B<C<-shiftSF>> <meters>
 
@@ -14624,6 +15032,12 @@ Synonym for C<-smooth>
 
 For C<-autoSpacing>, determines how dense to place points such that
 the maximum angle between points is no more than approximately this angle.
+Specifying it turns on C<-autoSpacing>.
+
+=item B<C<-smoothRadians>> <radians>
+
+The same as C<-smoothAngle>, but in radians.  If both are given,
+C<-smoothAngle> is used.
 
 =item B<C<-smoothEnd>> <meters>
 
@@ -14900,11 +15314,9 @@ ride time, use C<-timeSplits>.
 =item B<C<-splitNumber>> <1, 2, 3..>
 
 If there are multiple splits (C<-splitAt> or C<-autoSplits>), which
-splits to output.  The default is to output all splits if a filename
-is specified for the output (using a C<_split> with the split number
-as a suffix) or just the first split if it's to standard output
-("C<->").  The default can be specified with a non-positive number, or
-just omitting this option.
+splits to output.  The default is to output all splits.  The default
+can be specified with a non-positive number, or just omitting this
+option.
 
 =item B<C<-startCircuitDistance>> <meters>
 
@@ -15066,9 +15478,8 @@ altitude at each endpoint, interpolates altitudes from the course.
 One common application is bridges or tunnels, where a mapping program
 may use altitudes from the Earth, while the bridge or tunnel more
 typically takes a uniform gradient.  Suspension bridges, for example,
-may be more parabolic in nature, and that will require future support.
-This is done before most route processing, but after C<-join> and
-C<-splice>, and after C<-reverse>.
+may be more parabolic in nature.  This is done before most route
+processing, but after C<-join> and C<-splice>, and after C<-reverse>.
 
 The third number, if any, is a bow term, which is how much the center
 point is above or below the straight line connecting the start and
@@ -15138,8 +15549,8 @@ Alias for C<-zScaleRef>.
 Add this to the altitudes in the original file.  This is useful for
 "fantasy courses", or where altitude is recorded by an improperly
 zeroed altimeter.  This is applied I<after scaling>.  So, for example,
-C<-zScale 2 -zShift 100> will change an altitude 0 to an altitude
-200, and an altitude 100 to an altitude 400.
+C<-zScale 2 -zShift 100> will change an altitude 0 to an altitude 100,
+and an altitude 100 to an altitude 300 (scale first, shift second).
 
 =item B<C<-zShiftEnd>> <meters>
 
@@ -15169,13 +15580,11 @@ If you do not specify C<-zShiftEnd>, it will extend to the end of the
 course.  If this is a loop course this may not be what you want, as it
 may create an altitude step at the S/F.
 
-=item B<C<-zShiftTransition>> <factor>
+=item B<C<-zShiftTransition>> <meters>
 
 If you specify C<-zShiftStart> and/or C<-zShiftEnd>, then a transition
 will be applied at the boundaries.  By default a reasonable transition
 length is calculated to avoid excessive gradient perturbations.
-However, you can specify this multiplier which will increase the
-transition length if greater than 1, or reduce it if less than 1.
 
 =item B<C<-zSmooth>> <meters>
 
@@ -15794,7 +16203,7 @@ climb.
 
 =back
 
-C<processGPX -stripSegments -autoSegmentMargin 1000 -autoSegmentStretch 1 -autoSegments input.gpx -out output.gpx>
+C<processGPX -stripSegments -autoSegmentPower 1 -autoSegmentMargin 1000 -autoSegmentStretch 1 -autoSegments input.gpx -out output.gpx>
 
 This example uses a gradient power of 1, placing a large emphasis on
 local gradient, but then increases the auto-segment stretch factor
@@ -15856,7 +16265,7 @@ The bike speed model isn't really adjustable, but if you want to run
 it on a course and see estimated time to each distance, you can do,
 for example:
 
-C<processGPX route.gpx -addDistance -startTime "09:00 01 Jan 2027" csv:->
+C<processGPX route.gpx -addDistance -startTime "09:00 01 Jan 2027" -o csv:->
 
 This takes the GPX file C<route.gpx> and preducts what time a strong rider
 will take to reach each position starting on 0900 on 01 Jan 2027.
@@ -15884,7 +16293,7 @@ altitude required for other gradients depends on the next option.
 This is the default value, but is listed here for documentation
 purposes.  It says the suitability of a climb for a gradient sign is
 proportional to gradient squared.  So for example, if a 10% climb gets
-one if it climbs 20 meters, then a 5% grade would need to gain 40
+one if it climbs 20 meters, then a 5% grade would need to gain 80
 meters.  This also affects the placement of signs, since if a climb is
 gradual, then steeper, then gradual again, should a single sign be
 used to cover the entire climb, or should signs be prioritized to the
@@ -15926,7 +16335,7 @@ with the route editor, but since it's hard to create smooth corners
 with the GUI, you want to do some final smoothing before uploading a
 revised GPX file.
 
-The CBiketerraRoute:> (or C<BTRoute:>) prefix, which downloaded route
+The C<BiketerraRoute:> (or C<BTRoute:>) prefix, which downloaded route
 data directly, is no longer supported.  Instead, download the route
 from the Biketerra route editor using the "save" option.  You can save
 it as a GPX file, which is processed like any other GPX file, or as a
@@ -16031,14 +16440,15 @@ C<processGPX -spacing 10 inputFile.gpx -o tmp1.gpx>
 
 C<processGPX -gpxz tmp1.gpx -o tmp2.gpx>
 
-C<processGPX -auto -uniformGradient 1200 1350 5420 5470 tmp2.gpx -o outputFile.gpx>
+C<processGPX -auto -uniformGradient 1200 1350 0 5420 5470 0 tmp2.gpx -o outputFile.gpx>
 
 In this example, first the number of points was increased to a 10
 meter spacing to provide a minimum gradient resolution.  Then GPXZ was
 done on the entire route.  Then finally, two sections were made
-uniform gradient (after looking up coordinates in a GPX viewer,
-recognizing distances may differ slightly depending on the assumptions
-of the editor and processGPX), and typical smoothing was performed.
+uniform gradient with zero bow (after looking up coordinates in a GPX
+viewer, recognizing distances may differ slightly depending on the
+assumptions of the editor and processGPX), and typical smoothing was
+performed.
 
 =head2 specifying metadata
 

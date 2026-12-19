@@ -5,7 +5,7 @@ SYNOPSIS
     "processGPX" [options] <input files>
 
 VERSION
-    0.78
+    0.79
 
 DESCRIPTION
     processGPX is a series of algorithms to improve and create GPX files, in
@@ -126,15 +126,16 @@ DEPENDENCIES
      Date::Parse  : for parsing time, with the -startTime option
      Pod::Usage   : for the -help option
 
-    For processing Biketerra routes or GPX files directly you need:
+    To download files from the web, you need:
 
      HTTP::Tiny   : used for downloading data from the web.
 
-    and for JSON files you need:
+    For JSON files you need:
 
      JSON         : used for parsing JSON-formatted files.
 
-    and for reading or writing CSV files you need:
+    and for reading or writing CSV files you need (this may need to be
+    installed):
 
      Text::CSV    : generic CSV file reader
 
@@ -223,13 +224,19 @@ SPECIFYING OUTPUT DESTINATIONS
     You can change this with the "-out" or "-o" option. This name can be
     used to change the format of the output. A "".gpx"" suffix is generally
     assumed to be a GPX file, a "".csv"" suffix assumed to be a CSV file,
-    and a "".BTJSON"" suffix a Biketerra JSON file.
+    and a "".BTJSON"" suffix a Biketerra JSON file. "".json"" is assumed to
+    be a JSON file, which will be processed appropriately if the type can be
+    determined.
 
     Since you probably don't want a "".BTJSON"" suffix (".json" is
     conventional for the JSON format), you can also use a prefix. So if you
     want to save a file to ""route.json"" you can use ""-o
     BTJSON:route.json"". There are also prefixes ""CSV:"" for CSV files and
-    ""GPX:"" for GPX files, although GPX is the default.
+    ""GPX:"" for GPX files, although GPX is the default. If the input is a
+    Biketerra JSON file, then the suffix "".json"" on the output is assumed
+    to also be a Biketerra file. It is expected future versions will support
+    ".json" files for other programs, so it would be an error to assume all
+    such files are Biketerra.
 
     Standard output can be specified with "-o "-"". This will be GPX format.
     It can be modified either with a prefix or a command-line option. So
@@ -243,8 +250,8 @@ SPECIFYING OUTPUT DESTINATIONS
     If you do not specify an output destination then a default output
     filename will be used, which is with ""_processed"" appended to the
     filename preceding any suffix. If you specify multiple input files then
-    this is the only option: specifying ""-output"" or ""-o"" will generate
-    an error.
+    this is the only option: specifying ""-out"" or ""-o"" will generate an
+    error.
 
 TRACKS, SEGMENTS, AND POINTS
     GPX files contain "tracks", each consisting of one or more "segments",
@@ -611,8 +618,8 @@ OPTIONS
 
     "-autoSmoothG" <scale factor>
         This invokes gradient autosmoothing selectively along the course,
-        using a similar syntax to "-autoSmooth" and "-autoSmoothZ". For
-        details on gradient smoothing, see the "-smoothG" option.
+        using a similar syntax to "-autoSmoothZ". For details on gradient
+        smoothing, see the "-smoothG" option.
 
         This tends to result in a smoother gradient than "-autoSmoothZ", but
         may result in more elevation deviation.
@@ -746,8 +753,8 @@ OPTIONS
         The circular arc is fit between points starting at "-circleStart"
         and ending at "-circleEnd" from the start. If the "-loop" option is
         used, the start may come after the end in which case it wraps
-        around. The circular arc is generated after point interpolation but
-        before smoothing.
+        around. The circular arc is generated before point interpolation and
+        smoothing smoothing.
 
         If you want to generate multiple circular arcs (for example, the
         Polo fields have circular arcs at each end, separated by straight
@@ -828,9 +835,9 @@ OPTIONS
         placed before and after the corner and the corner point itself is
         deleted. The cropped corner is then rounded with a circular arc.
         Corner cropping allows for a reduction in smoothing and avoids
-        "-minAngle" causing corners to bow outward. This is only done if the
-        straight segments before and after the corner have sufficient length
-        for the interpolated points to be placed.
+        "-minRadius" causing corners to bow outward. This is only done if
+        the straight segments before and after the corner have sufficient
+        length for the interpolated points to be placed.
 
     "-cornerCropArcFit"
         Whether to do arc fits when corner cropping. This is the default, so
@@ -973,7 +980,8 @@ OPTIONS
         position-dependent surface types in that JSON file.
 
         As of this writing, surface options are ""asphalt"", ""rough"",
-        ""cement"", ""dirt"", and ""singletrack"".
+        ""concrete"", ""dirt"", ""singletrack"", ""cobbles"", and
+        ""gravel"".
 
     "-deleteRange" <meters> <meters> ...
         This allows the specification of position pairs marking ranges over
@@ -1037,9 +1045,9 @@ OPTIONS
         "-append".
 
     "-extendBack" <meters>
-        This option creates a turn-around loop at the end of a
-        point-to-point route and then truncates it so the extension in
-        length is the specified number of meters. So, for example,
+        For non-loop routes, this option creates a turn-around loop at the
+        end of a point-to-point route and then truncates it so the extension
+        in length is the specified number of meters. So, for example,
         "-extendBack 200" will result in a route 200 meters longer, where
         the additional length is provided by a turn-around loop, then added
         distance as needed backtracking along the main route.
@@ -1049,7 +1057,7 @@ OPTIONS
         It will likely generate undesirable results with Biketerra. It is
         thus considered deprecated.
 
-        This disables "-loop" or "-lap": it's meaningless with a lap course.
+        It does nothing with loop courses.
 
     "-finishCircuitDistance" <meters>
         Often races end with finishing circuits after a lead-in. To
@@ -1216,10 +1224,10 @@ OPTIONS
     "-gpxz"
         Specifies that GPXZ elevations will be applied to points. This step
         is done very early, before any other processing. So if you, for
-        example, apply smoothing or use "-join" or "-split" or "-crop" then
-        the elevation lookup will be done before any of these operations.
-        Additionally, all point smoothing, curve fitting, etc, will happen
-        after elevation substitution.
+        example, apply smoothing or use "-join" or "-splitAt" or "-crop"
+        then the elevation lookup will be done before any of these
+        operations. Additionally, all point smoothing, curve fitting, etc,
+        will happen after elevation substitution.
 
         GPXz requires an API key. There are two ways to provide this. One is
         to use the "GPXZ_API_KEY" environment variable. The other is to
@@ -1347,9 +1355,6 @@ OPTIONS
     "-laneShiftEnd" <meters>
         This is an alias for "-shiftEnd".
 
-    "-laneShiftSF" <meters>
-        This is an alias for "-shiftSF".
-
     "-laneShiftStart" <meters>
         This is an alias for "-shiftStart".
 
@@ -1406,7 +1411,7 @@ OPTIONS
         Splines can bow out if the spacing ratio between points is too
         large. So a value of 2 or 3, for example, will reduce this effect.
         The number should be at least 1 if you want to set a value. Setting
-        it to 0 will do no adjustments. It is set to 8 by "-auto" so set to
+        it to 0 will do no adjustments. It is set to 3 by "-auto" so set to
         0 if you want to use "-auto" but don't want this.
 
     "-minCornerCropAngle" <degrees>
@@ -1417,20 +1422,18 @@ OPTIONS
     "-minRadius" <meters>
         The code will calculate an effective radius of turns, and if this is
         less than this value, it will shift the road to increase the radius.
-        This is done prior to "-laneShift", which may thus result in tighter
-        turns. So if there is a tight switchback, for example, then applying
-        this option will tend to shift the road outward, increasing the turn
-        radius. There is a transition for this lane shift, so for tight
-        S-turns, alternating left and right, or in very tight switchbacks,
-        where the road snakes up a hill, results may be unsatisfactory. It
-        works best with an isolated corner.
+        It may interact in undesirable ways with other options, like
+        "-laneShift". Also for tight S-turns, the radius may remain tighter
+        than specified, since it is unable to resolve individual corners
+        with the algorithm.
 
         It generally helps to add "-cornerCrop" with a number at least equal
         to the minimum radius to avoid corners extending outward. Also it is
         beneficial to combine "-minRadius" with some position smoothing (for
         example, with the "smoothing" option).
 
-        If "-selectiveMinRadius" is also specified, it takes priority.
+        If "-selectiveMinRadius" is also specified, the maximum of the two
+        is used.
 
     "-minRadiusEnd" <meters>
         If specified, where to stop applying minimum radius (-minRadius). If
@@ -1453,7 +1456,7 @@ OPTIONS
         region.
 
     "-minRefine" <meters>
-        This sets a minimum point spacing for "-setMaxRefinementRatio". If
+        This sets a minimum point spacing for "-maxRefinementRatio". If
         points are spaced extremely close, and if the max refinement ratio
         is close to 1, then that fine spacing could result in an excessively
         small spacing of points along an extended interval. This value sets
@@ -1645,12 +1648,9 @@ OPTIONS
         This should naturally be applied to a route which is a lappable
         course. Normally lappable courses are modeled with only a single
         lap, but there are several reasons one might want to artificially
-        create multiple laps by repeating the lap. One might be if one is
-        going to add a lead-in or finishing leg to the course, for example
-        with the "-join" option, which would be applied after this command
-        is executed. But in most cases multi-lap races are better modeled by
-        specifying the number of laps at event creation and using a route
-        which covers only one of the laps.
+        create multiple laps by repeating the lap. In most cases multi-lap
+        races are better modeled by specifying the number of laps at event
+        creation and using a route which covers only one of the laps.
 
     "-repeatedLaps" <count>
         This is equivalent to "-repeat" except with a number one less. For
@@ -1752,20 +1752,13 @@ OPTIONS
         These are defined immediately before the "-shiftSF" option is
         applied.
 
-        Segments are specified with groups of 3 options separated by comma:
-        a first coordinate specifying the starting distance in meters or
-        ""start"", a second coordinate specifying the ending distance in
-        meters or ""end"", and a name. The starting coordinate can instead
-        be ""start"" to begin at the course start, and the ending coordinate
-        can instead be ""end"" to end at the course end. It is not
-        recommended to use ""start"" or ""end"" with a loop course, since
-        for loops, the course will not start or finish at the GPX end.
+        Segments are specified with groups of 3 options. Groups are
+        separated by semicolons, while values within a group are separated
+        by commas.
 
-        RGT required that segments start a sufficient distance from the
-        beginning of the route, and end a sufficient distance from the end
-        of the route, and also be separated by a sufficient distance.
-        However, this code only checks that they not overlap. There is no
-        way to define segments which overlap the S/F of a lapped course.
+        The first coordinate specifies the starting distance in meters or
+        ""start"". The second coordinate specifies the ending distance in
+        meters or ""end"". The third element is a name.
 
         Segments already defined in the GPX file, for example from GPXMagic
         or previous runs of this code, are honored, and so new segments may
@@ -1784,9 +1777,13 @@ OPTIONS
         this will automatically find segments by searching for climbs within
         a track.
 
-        This command is RGT-specific. Since RGT no longer exists it thus
-        serves no purpose. It will be revised if and when another program is
-        identified which develops similar functionality.
+        The named segment extension is from RGT Cycling, which no longer
+        exists. It is retained only in case another program wishes to adopt
+        the same convention, but it may be modified or removed in a future
+        release.
+
+    "-segments" <start>,<end>,<name>; ...
+        Alternate specification of "-segment".
 
     "-selectiveGPXZ" <meters> ...
         This specifies range(s) over which to apply GPXZ elevation
@@ -1964,13 +1961,14 @@ OPTIONS
 
         The "-laneShift" option still needs to be specified.
 
-    "-shiftTransition" <factor>
+    "-shiftTransition" <meters>
         If you specify "-shiftStart" and/or "-shiftEnd", then a transition
         will be applied at the boundaries. By default a reasonable
         transition length is calculated to avoid excessive gradient
-        perturbations. However, you can specify this multiplier which will
-        increase the transition length if greater than 1, or reduce it if
-        less than 1.
+        perturbations. However, you can specify this value which will be
+        adjusted based on the shift. The default is 10, so specify a larger
+        number to incease the transition length and make smoother
+        transitions.
 
     "-shiftSF" <meters>
         For "-loop" courses, the amount to shift the start/finish forwards
@@ -2077,7 +2075,11 @@ OPTIONS
     "-smoothAngle" <degrees>
         For "-autoSpacing", determines how dense to place points such that
         the maximum angle between points is no more than approximately this
-        angle.
+        angle. Specifying it turns on "-autoSpacing".
+
+    "-smoothRadians" <radians>
+        The same as "-smoothAngle", but in radians. If both are given,
+        "-smoothAngle" is used.
 
     "-smoothEnd" <meters>
         See "-smoothStart". The default is to continue smoothing to the end
@@ -2334,11 +2336,9 @@ OPTIONS
 
     "-splitNumber" <1, 2, 3..>
         If there are multiple splits ("-splitAt" or "-autoSplits"), which
-        splits to output. The default is to output all splits if a filename
-        is specified for the output (using a "_split" with the split number
-        as a suffix) or just the first split if it's to standard output
-        (""-""). The default can be specified with a non-positive number, or
-        just omitting this option.
+        splits to output. The default is to output all splits. The default
+        can be specified with a non-positive number, or just omitting this
+        option.
 
     "-startCircuitDistance" <meters>
         Sometimes races start with multiple circuits of a loop, before
@@ -2488,9 +2488,9 @@ OPTIONS
         One common application is bridges or tunnels, where a mapping
         program may use altitudes from the Earth, while the bridge or tunnel
         more typically takes a uniform gradient. Suspension bridges, for
-        example, may be more parabolic in nature, and that will require
-        future support. This is done before most route processing, but after
-        "-join" and "-splice", and after "-reverse".
+        example, may be more parabolic in nature. This is done before most
+        route processing, but after "-join" and "-splice", and after
+        "-reverse".
 
         The third number, if any, is a bow term, which is how much the
         center point is above or below the straight line connecting the
@@ -2550,7 +2550,8 @@ OPTIONS
         "fantasy courses", or where altitude is recorded by an improperly
         zeroed altimeter. This is applied *after scaling*. So, for example,
         "-zScale 2 -zShift 100" will change an altitude 0 to an altitude
-        200, and an altitude 100 to an altitude 400.
+        100, and an altitude 100 to an altitude 300 (scale first, shift
+        second).
 
     "-zShiftEnd" <meters>
         Distance on the route to end altitude shift. There will be a
@@ -2578,13 +2579,11 @@ OPTIONS
         course. If this is a loop course this may not be what you want, as
         it may create an altitude step at the S/F.
 
-    "-zShiftTransition" <factor>
+    "-zShiftTransition" <meters>
         If you specify "-zShiftStart" and/or "-zShiftEnd", then a transition
         will be applied at the boundaries. By default a reasonable
         transition length is calculated to avoid excessive gradient
-        perturbations. However, you can specify this multiplier which will
-        increase the transition length if greater than 1, or reduce it if
-        less than 1.
+        perturbations.
 
     "-zSmooth" <meters>
         Synonym for "-smoothZ"
@@ -3110,8 +3109,8 @@ EXAMPLES
         segment is not overlapping anything which will be considered to be a
         climb.
 
-    "processGPX -stripSegments -autoSegmentMargin 1000 -autoSegmentStretch 1
-    -autoSegments input.gpx -out output.gpx"
+    "processGPX -stripSegments -autoSegmentPower 1 -autoSegmentMargin 1000
+    -autoSegmentStretch 1 -autoSegments input.gpx -out output.gpx"
 
     This example uses a gradient power of 1, placing a large emphasis on
     local gradient, but then increases the auto-segment stretch factor from
@@ -3161,7 +3160,8 @@ EXAMPLES
     on a course and see estimated time to each distance, you can do, for
     example:
 
-    "processGPX route.gpx -addDistance -startTime "09:00 01 Jan 2027" csv:-"
+    "processGPX route.gpx -addDistance -startTime "09:00 01 Jan 2027" -o
+    csv:-"
 
     This takes the GPX file "route.gpx" and preducts what time a strong
     rider will take to reach each position starting on 0900 on 01 Jan 2027.
@@ -3185,7 +3185,7 @@ EXAMPLES
         purposes. It says the suitability of a climb for a gradient sign is
         proportional to gradient squared. So for example, if a 10% climb
         gets one if it climbs 20 meters, then a 5% grade would need to gain
-        40 meters. This also affects the placement of signs, since if a
+        80 meters. This also affects the placement of signs, since if a
         climb is gradual, then steeper, then gradual again, should a single
         sign be used to cover the entire climb, or should signs be
         prioritized to the steep portion, then possibly add additional signs
@@ -3222,7 +3222,7 @@ EXAMPLES
     GUI, you want to do some final smoothing before uploading a revised GPX
     file.
 
-    The CBiketerraRoute:> (or "BTRoute:") prefix, which downloaded route
+    The "BiketerraRoute:" (or "BTRoute:") prefix, which downloaded route
     data directly, is no longer supported. Instead, download the route from
     the Biketerra route editor using the "save" option. You can save it as a
     GPX file, which is processed like any other GPX file, or as a JSON file,
@@ -3320,15 +3320,15 @@ EXAMPLES
 
     "processGPX -gpxz tmp1.gpx -o tmp2.gpx"
 
-    "processGPX -auto -uniformGradient 1200 1350 5420 5470 tmp2.gpx -o
+    "processGPX -auto -uniformGradient 1200 1350 0 5420 5470 0 tmp2.gpx -o
     outputFile.gpx"
 
     In this example, first the number of points was increased to a 10 meter
     spacing to provide a minimum gradient resolution. Then GPXZ was done on
     the entire route. Then finally, two sections were made uniform gradient
-    (after looking up coordinates in a GPX viewer, recognizing distances may
-    differ slightly depending on the assumptions of the editor and
-    processGPX), and typical smoothing was performed.
+    with zero bow (after looking up coordinates in a GPX viewer, recognizing
+    distances may differ slightly depending on the assumptions of the editor
+    and processGPX), and typical smoothing was performed.
 
   specifying metadata
     GPX files have "metadata" which is various tags. You can change values
